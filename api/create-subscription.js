@@ -18,12 +18,14 @@ module.exports = async function handler(req, res) {
     }
 
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
-    const mode = body.mode === 'pix30' ? 'pix30' : 'subscription';
-    const price = Number(process.env.PLAN_PRICE_BRL || 29.90);
+    const mode = String(body.mode || 'subscription');
+    const monthlyPrice = Number(process.env.PLAN_PRICE_BRL || 29.90);
+    const semiPrice = Number(process.env.PLAN_SEMI_BRL || 149.90);
+    const annualPrice = Number(process.env.PLAN_ANNUAL_BRL || 239.90);
     const planTitle = process.env.PLAN_TITLE || 'Médico Blindado PRO';
     const appUrl = (process.env.APP_URL || `https://${req.headers.host}`).replace(/\/+$/, '');
 
-    if (mode === 'subscription') {
+    if (mode === 'subscription' || mode === 'monthly_rec') {
       // Assinatura recorrente mensal no cartão via Mercado Pago Preapproval
       const mpRes = await fetch('https://api.mercadopago.com/preapproval', {
         method: 'POST',
@@ -38,7 +40,7 @@ module.exports = async function handler(req, res) {
           auto_recurring: {
             frequency: 1,
             frequency_type: 'months',
-            transaction_amount: price,
+            transaction_amount: monthlyPrice,
             currency_id: 'BRL'
           },
           back_url: `${appUrl}/?pagamento=sucesso`,
@@ -53,10 +55,18 @@ module.exports = async function handler(req, res) {
           error: mpData.message || 'Não foi possível criar a assinatura no Mercado Pago.'
         });
       }
-      return res.status(200).json({ checkoutUrl: mpData.init_point, id: mpData.id });
+      return res.status(200).json({ checkoutUrl: mpData.init_point, id: mpData.id, mode: 'monthly_rec' });
     }
 
-    // Acesso 30 dias via Checkout Pro (Pix instantâneo, cartão, boleto)
+    // Planos via Checkout Pro (Pix instantâneo, cartão parcelado, boleto)
+    const plans = {
+      pix30: { id: 'pro-30d', title: `${planTitle} — Mensal (30 dias)`, price: monthlyPrice, days: 32, plan: 'pro_mensal' },
+      monthly_pix: { id: 'pro-30d', title: `${planTitle} — Mensal (30 dias)`, price: monthlyPrice, days: 32, plan: 'pro_mensal' },
+      semestral: { id: 'pro-180d', title: `${planTitle} — Semestral (6 meses)`, price: semiPrice, days: 185, plan: 'pro_semestral' },
+      anual: { id: 'pro-365d', title: `${planTitle} — Anual (12 meses)`, price: annualPrice, days: 368, plan: 'pro_anual' }
+    };
+    const chosen = plans[mode] || plans.pix30;
+
     const prefRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
       method: 'POST',
       headers: {
@@ -66,16 +76,16 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         items: [
           {
-            id: 'medico-blindado-pro-30d',
-            title: `${planTitle} — Acesso 30 dias`,
+            id: chosen.id,
+            title: chosen.title,
             quantity: 1,
-            unit_price: price,
+            unit_price: chosen.price,
             currency_id: 'BRL'
           }
         ],
         payer: { email: user.email },
         external_reference: user.id,
-        metadata: { user_id: user.id, plan: 'pro_30d', days: 30 },
+        metadata: { user_id: user.id, plan: chosen.plan, days: chosen.days },
         notification_url: `${appUrl}/api/webhook-mercadopago`,
         back_urls: {
           success: `${appUrl}/?pagamento=sucesso`,
@@ -93,7 +103,7 @@ module.exports = async function handler(req, res) {
         error: prefData.message || 'Não foi possível gerar o link de pagamento no Mercado Pago.'
       });
     }
-    return res.status(200).json({ checkoutUrl: prefData.init_point, id: prefData.id });
+    return res.status(200).json({ checkoutUrl: prefData.init_point, id: prefData.id, mode: chosen.plan });
   } catch (e) {
     console.error('create-subscription error:', e);
     return res.status(500).json({ error: 'Erro interno ao gerar checkout.' });

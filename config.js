@@ -7,6 +7,8 @@ window.SV_CONFIG = {
   supabaseAnonKey: '',
   planTitle: 'Médico Blindado PRO',
   planPriceBRL: 29.90,
+  planSemiBRL: 149.90,
+  planAnnualBRL: 239.90,
   planPeriodLabel: 'mês',
   paymentProvider: 'Mercado Pago (Pix e Cartão)',
   supportEmail: ''

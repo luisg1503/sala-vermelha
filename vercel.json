@@ -6,6 +6,7 @@
   },
   "rewrites": [
     { "source": "/data/temas.json", "destination": "/api/content?blocked=1" },
+    { "source": "/data/aps.json", "destination": "/api/content?blocked=1" },
     { "source": "/data/casos-adulto.json", "destination": "/api/content?blocked=1" },
     { "source": "/data/casos-idoso.json", "destination": "/api/content?blocked=1" },
     { "source": "/data/casos-pediatria.json", "destination": "/api/content?blocked=1" },

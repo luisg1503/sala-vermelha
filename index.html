@@ -1090,7 +1090,7 @@ function renderMeds(sub) {
   const active = ['bic', 'adulto', 'ped', 'escores'].includes(sub) ? sub : (S.sel.meds || 'bic');
   S.sel.meds = active; save();
   const tabs = [['bic','Infusão contínua (BIC)'],['adulto','Bulário de emergência'],['ped','Pediatria por peso'],['escores','Escores clínicos']];
-  app.innerHTML = `<div class="pagehead"><h1>Medicamentos e calculadoras</h1><p>Consulta rápida de diluições em BIC, bulário das 132 síndromes, doses pediátricas por peso e escores clínicos de plantão.</p></div>
+  app.innerHTML = `<div class="pagehead"><h1>Medicamentos e calculadoras</h1><p>Consulta rápida de diluições em BIC, bulário das ${TEMAS_INDEX.length} síndromes, doses pediátricas por peso e escores clínicos de plantão.</p></div>
    <div class="subtabs" role="group" aria-label="Áreas de medicamentos">${tabs.map(([k, l]) => `<button type="button" data-mtab="${k}" aria-pressed="${active === k}">${l}</button>`).join('')}</div>
    <div id="meds-body"></div>`;
   app.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => { location.hash = 'meds-' + b.dataset.mtab; });
@@ -1204,7 +1204,7 @@ function renderMedsBIC(body) {
 function renderMedsAdulto(body) {
   let q = '', papel = 'todos', peso = S.peso._adulto || 70;
   const all = getBulario();
-  body.innerHTML = `<div class="peso"><label for="ad-peso"><b>Peso do paciente (adulto)</b></label><input id="ad-peso" type="number" inputmode="decimal" min="30" max="200" step="1" value="${peso}"> kg <span style="color:var(--mute);font-size:14px">Calcula automaticamente as doses por peso de ${all.length} medicamentos das 132 síndromes.</span></div>
+  body.innerHTML = `<div class="peso"><label for="ad-peso"><b>Peso do paciente (adulto)</b></label><input id="ad-peso" type="number" inputmode="decimal" min="30" max="200" step="1" value="${peso}"> kg <span style="color:var(--mute);font-size:14px">Calcula automaticamente as doses por peso de ${all.length} medicamentos das ${TEMAS.length} síndromes carregadas.</span></div>
    <div class="bar"><input type="search" id="ad-q" placeholder="Buscar medicamento, indicação ou síndrome…" aria-label="Buscar no bulário"><div class="chips"><button class="chip" data-ap="todos" aria-pressed="true">Todos</button><button class="chip" data-ap="rotina" aria-pressed="false">Rotina</button><button class="chip" data-ap="resgate" aria-pressed="false">Resgate</button></div></div>
    <div class="meta-row"><span id="ad-meta"></span></div>
    <div class="dgrid" id="ad-list"></div>`;
@@ -1443,6 +1443,22 @@ async function loadTemasData() {
   TEMAS = temasList;
   TM = Object.fromEntries(TEMAS.map(t => [t.id, t]));
   BULARIO_CACHE = null;
+}
+async function loadApsData() {
+  const authOn = !!(window.SVAuth && SVAuth.config && SVAuth.config.authEnabled);
+  let apsList = [];
+  if (authOn) {
+    try {
+      const resp = await fetchJSON('/api/content?type=aps', { headers: authHeaders(), cache: 'no-store' });
+      apsList = resp.aps || [];
+    } catch (e) {
+      apsList = [];
+    }
+  } else {
+    apsList = await fetchJSON('data/aps.json').catch(() => []);
+  }
+  APS_DATA = Array.isArray(apsList) ? apsList : [];
+  APS_MAP = Object.fromEntries(APS_DATA.map(a => [a.id, a]));
 }
 async function ensureCaseLoaded(id) {
   if (CM[id]) return CM[id];
@@ -2097,15 +2113,14 @@ async function boot() {
       await SVAuth.init(async () => {
         CM = {};
         LOADED_GROUPS.clear();
-        await loadTemasData();
+        await Promise.all([loadTemasData(), loadApsData()]);
         route();
       });
     }
-    const [core, casosIdx, temasIdx, apsList] = await Promise.all([
+    const [core, casosIdx, temasIdx] = await Promise.all([
       fetchJSON('data/core.json'),
       fetchJSON('data/casos-index.json'),
-      fetchJSON('data/temas-index.json'),
-      fetchJSON('data/aps.json').catch(() => [])
+      fetchJSON('data/temas-index.json')
     ]);
     F = core.F; EXAMES = core.EXAMES; EXFIS = core.EXFIS; CATS = core.CATS; CAT_DEF = core.CAT_DEF; GRUPOS = core.GRUPOS;
     GL = Object.fromEntries(GRUPOS);
@@ -2114,9 +2129,7 @@ async function boot() {
     CM_IDX = Object.fromEntries(CASOS_INDEX.map(c => [c.id, c]));
     TEMAS_INDEX = temasIdx;
     TM_IDX = Object.fromEntries(TEMAS_INDEX.map(t => [t.id, t]));
-    APS_DATA = Array.isArray(apsList) ? apsList : [];
-    APS_MAP = Object.fromEntries(APS_DATA.map(a => [a.id, a]));
-    await loadTemasData();
+    await Promise.all([loadTemasData(), loadApsData()]);
     route();
     initDict();
   } catch (e) {

@@ -44,15 +44,26 @@ Como o GitHub Pages é apenas hospedagem estática, para receber pagamentos com 
    - `MP_WEBHOOK_SECRET`
    - `APP_URL` (ex.: `https://medico-blindado.vercel.app` ou seu domínio `.com.br`)
    - `PLAN_TITLE` = `Médico Blindado PRO`
-   - `PLAN_PRICE_BRL` = `29.90` *(altere para o preço que desejar!)*
+   - `PLAN_PRICE_BRL` = `29.90` *(Mensal — recorrente no cartão ou 30 dias no Pix)*
+   - `PLAN_SEMI_BRL` = `149.90` *(Semestral — 6 meses, Pix ou Cartão)*
+   - `PLAN_ANNUAL_BRL` = `239.90` *(Anual — 12 meses, Pix ou Cartão)*
    - `ENABLE_PAYWALL` = `true`
 4. Clique em **Deploy**.
 
 Pronto! Assim que o deploy terminar:
 - O site passa a exigir conta gratuita/assinatura PRO automaticamente.
-- Usuários não-assinantes acessam **10 casos clínicos completos (2 por grupo)**, **10 fichas**, **calculadoras de BIC/Pediatria/Escores**, **Áreas Amarela/Verde/Azul**, **Prontuário** e protocolos gratuitos da **UBS**.
-- Os arquivos JSON completos do conteúdo PRO ficam bloqueados no servidor (`vercel.json` + `/api/content`) e só são entregues após validação real da assinatura no Supabase.
-- Quando o cliente paga por **Pix ou Cartão**, o Mercado Pago chama `/api/webhook-mercadopago` e libera o plano PRO em segundos automaticamente!
+- Usuários não-assinantes acessam **10 casos clínicos completos (2 por grupo)**, **10 fichas**, **calculadoras de BIC/Pediatria/Escores**, **Áreas Amarela/Verde/Azul**, **Prontuário** e **4 protocolos gratuitos da UBS**.
+- Assinantes PRO liberam **todos os 1.000 casos clínicos (200 por grupo)**, **todas as 195 fichas e fluxos** e **todos os 37 protocolos da UBS**.
+- Todos os arquivos JSON PRO (`temas.json`, `aps.json` e `casos-*.json`) ficam bloqueados no servidor (`vercel.json` + `/api/content`) e só são entregues após validação real da assinatura no Supabase.
+- Quando o cliente paga por **Pix ou Cartão**, o Mercado Pago chama `/api/webhook-mercadopago` (com validação criptográfica HMAC-SHA256 e proteção contra duplicidade) e libera/estende o plano PRO em segundos automaticamente!
+
+### Como liberar acesso PRO cortesia para você mesmo ou convidados
+No **SQL Editor** do Supabase, rode apenas esta linha trocando o e-mail:
+```sql
+update public.profiles
+set subscription_status = 'active', plan = 'vip_cortesia', current_period_end = now() + interval '10 years'
+where email = 'seu@email.com';
+```
 
 ---
 

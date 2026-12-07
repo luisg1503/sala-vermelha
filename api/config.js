@@ -9,6 +9,8 @@ module.exports = function handler(req, res) {
     supabaseAnonKey: configured ? process.env.SUPABASE_ANON_KEY : '',
     planTitle: process.env.PLAN_TITLE || 'Médico Blindado PRO',
     planPriceBRL: Number(process.env.PLAN_PRICE_BRL || 29.90),
+    planSemiBRL: Number(process.env.PLAN_SEMI_BRL || 149.90),
+    planAnnualBRL: Number(process.env.PLAN_ANNUAL_BRL || 239.90),
     planPeriodLabel: 'mês',
     paymentProvider: 'Mercado Pago (Pix e Cartão)'
   });

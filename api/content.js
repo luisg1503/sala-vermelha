@@ -42,6 +42,23 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    if (type === 'aps') {
+      const aps = readData('aps.json');
+      return res.status(200).json({
+        isPro: pro,
+        aps: pro
+          ? aps
+          : aps.map(a => (a.free ? a : {
+              id: a.id,
+              cat: a.cat,
+              catLabel: a.catLabel,
+              free: false,
+              titulo: a.titulo,
+              resumo: a.resumo
+            }))
+      });
+    }
+
     if (type === 'caso') {
       const id = String(req.query.id || '');
       if (!id) return res.status(400).json({ error: 'Parâmetro id obrigatório.' });

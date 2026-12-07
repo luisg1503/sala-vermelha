@@ -1,5 +1,6 @@
 /* =====================================================================
- * Sala Vermelha — Autenticação (Supabase) + Paywall PRO (Mercado Pago)
+ * Médico Blindado — Guia de Ouro
+ * Autenticação (Supabase) + Planos PRO (Mercado Pago: Pix, Cartão, Recorrente)
  * Funciona em modo real (Vercel + Supabase) e modo preview (GitHub Pages)
  * ===================================================================== */
 (function () {
@@ -13,6 +14,7 @@
     user: null,
     profile: null,
     demoLocked: false,
+    selectedPlan: 'anual',
     ready: false,
     onChange: null
   };
@@ -41,6 +43,47 @@
     return state.session && state.session.access_token ? state.session.access_token : '';
   }
 
+  function getPlans() {
+    const m = Number(state.cfg.planPriceBRL || 29.90);
+    const s = Number(state.cfg.planSemiBRL || 149.90);
+    const a = Number(state.cfg.planAnnualBRL || 239.90);
+    const saveSemi = Math.max(0, Math.round((1 - s / (m * 6)) * 100));
+    const saveAnnual = Math.max(0, Math.round((1 - a / (m * 12)) * 100));
+    return [
+      {
+        key: 'mensal',
+        name: 'Mensal',
+        price: m,
+        sub: '/mês · cancele quando quiser',
+        badge: '',
+        modes: [
+          { id: 'monthly_rec', label: 'Assinar no Cartão (' + brl(m) + '/mês)', primary: true },
+          { id: 'monthly_pix', label: 'Pagar 30 dias no Pix (' + brl(m) + ')', primary: false }
+        ]
+      },
+      {
+        key: 'semestral',
+        name: 'Semestral (6 meses)',
+        price: s,
+        sub: brl(s / 6) + '/mês · Pix ou Cartão em até 6x',
+        badge: saveSemi > 0 ? 'Economize ' + saveSemi + '%' : '',
+        modes: [
+          { id: 'semestral', label: 'Assinar Semestral — Pix ou Cartão (' + brl(s) + ')', primary: true }
+        ]
+      },
+      {
+        key: 'anual',
+        name: 'Anual (12 meses)',
+        price: a,
+        sub: brl(a / 12) + '/mês · Pix ou Cartão em até 12x',
+        badge: saveAnnual > 0 ? 'Mais vantajoso · -' + saveAnnual + '%' : 'Mais vantajoso',
+        modes: [
+          { id: 'anual', label: 'Assinar Anual — Pix ou Cartão (' + brl(a) + ')', primary: true }
+        ]
+      }
+    ];
+  }
+
   async function loadScript(src) {
     return new Promise((resolve, reject) => {
       if (window.supabase && window.supabase.createClient) return resolve();
@@ -62,9 +105,7 @@
           state.cfg = Object.assign(state.cfg, remote);
         }
       }
-    } catch (e) {
-      // Ambiente estático (ex.: GitHub Pages) — segue com window.SV_CONFIG
-    }
+    } catch (e) {}
   }
 
   async function refreshProfile() {
@@ -150,6 +191,80 @@
     el.className = 'sv-msg ' + (kind || '');
   }
 
+  async function startCheckout(mode, msgEl) {
+    if (!state.cfg.authEnabled) {
+      return setMsg(msgEl, 'Ative as chaves da Vercel + Supabase + Mercado Pago (SETUP_MONETIZACAO.md) para abrir o checkout real.', 'err');
+    }
+    if (!state.user || !state.session) {
+      return openModal('cadastro', 'Crie sua conta grátis em segundos para vincular sua assinatura PRO.');
+    }
+    setMsg(msgEl, 'Gerando link de pagamento seguro no Mercado Pago…', '');
+    try {
+      const r = await fetch('/api/create-subscription', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + state.session.access_token
+        },
+        body: JSON.stringify({ mode })
+      });
+      const data = await r.json();
+      if (!r.ok || !data.checkoutUrl) {
+        return setMsg(msgEl, data.error || 'Erro ao iniciar pagamento. Tente novamente.', 'err');
+      }
+      location.href = data.checkoutUrl;
+    } catch (e) {
+      setMsg(msgEl, 'Erro de conexão ao gerar pagamento.', 'err');
+    }
+  }
+
+  function planSelectorHTML(enabled) {
+    const plans = getPlans();
+    const cur = plans.find(p => p.key === state.selectedPlan) || plans[2];
+    const pro = enabled && isPro();
+    return `
+      <div class="sv-plan-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:10px 0 14px">
+        ${plans.map(p => `
+          <button type="button" class="sv-plan${p.key === cur.key ? ' pro' : ''}" data-pick-plan="${p.key}" style="cursor:pointer;text-align:left;padding:12px 14px">
+            ${p.badge ? `<span class="tag r" style="font-size:11px;margin-bottom:4px">${esc(p.badge)}</span>` : ''}
+            <div style="font-weight:700;font-size:15px">${esc(p.name)}</div>
+            <div class="sv-price" style="font-size:24px;margin:4px 0 2px">${esc(brl(p.price))}</div>
+            <div style="font-size:12.5px;color:var(--mute)">${esc(p.sub)}</div>
+          </button>
+        `).join('')}
+      </div>
+      <div class="sv-plan-grid">
+        <div class="sv-plan">
+          <h3>Grátis</h3>
+          <ul>
+            <li>10 casos clínicos completos (2 por grupo)</li>
+            <li>10 fichas de prescrição e fluxos</li>
+            <li>Calculadoras BIC, Pediatria e 9 Escores</li>
+            <li>Áreas Amarela/Verde/Azul + Prontuário</li>
+          </ul>
+        </div>
+        <div class="sv-plan pro">
+          <span class="tag r">Acesso completo</span>
+          <h3>${esc(state.cfg.planTitle || 'Médico Blindado PRO')}</h3>
+          <ul>
+            <li><b>1.000 casos clínicos</b> (200 por grupo: Adulto, Idoso, Pediatria, Gestante e Puérpera)</li>
+            <li><b>195 fichas e fluxos</b> com cálculo de doses por peso</li>
+            <li><b>37 protocolos completos</b> de Atenção Primária (UBS)</li>
+            <li>Liberação automática via <b>${esc(state.cfg.paymentProvider || 'Mercado Pago')}</b></li>
+          </ul>
+        </div>
+      </div>
+      <div class="sv-msg" id="svAuthMsg" hidden></div>
+      ${pro
+        ? `<div class="sv-msg ok">Sua assinatura PRO já está ativa!</div>`
+        : `<div class="sv-pay-actions">
+            ${cur.modes.map(m => `<button type="button" class="btn${m.primary ? '' : ' sec'}" data-checkout="${m.id}" ${!enabled ? 'disabled' : ''}>${esc(m.label)}</button>`).join('')}
+          </div>
+          ${enabled && !state.user ? `<p style="font-size:14px;color:var(--mute);margin:8px 0 0">Você precisa <a href="#" id="svNeedLogin">entrar ou criar uma conta grátis</a> antes de finalizar o pagamento.</p>` : ''}`
+      }
+    `;
+  }
+
   function renderModal(tab, reasonText) {
     const body = document.getElementById('svAuthBody');
     const title = document.getElementById('svAuthTitle');
@@ -160,8 +275,8 @@
     const enabled = !!state.cfg.authEnabled;
 
     const tabs = state.user
-      ? [['conta', 'Minha conta'], ['pro', 'Plano PRO']]
-      : [['entrar', 'Entrar'], ['cadastro', 'Criar conta'], ['pro', 'Plano PRO']];
+      ? [['conta', 'Minha conta'], ['pro', 'Planos PRO']]
+      : [['entrar', 'Entrar'], ['cadastro', 'Criar conta'], ['pro', 'Planos PRO']];
 
     if (tab === 'pro') title.textContent = state.cfg.planTitle || 'Médico Blindado PRO';
     else if (tab === 'cadastro') title.textContent = 'Criar conta gratuita';
@@ -178,10 +293,10 @@
 
     const demoBanner = !enabled ? `<div class="sv-demo-box">
       <b>Modo demonstração (hospedagem estática)</b>
-      <p style="margin:4px 0 8px">Para ativar contas reais e pagamentos por Pix/Cartão no Mercado Pago, publique na Vercel + Supabase seguindo o arquivo <code>SETUP_MONETIZACAO.md</code> do repositório.</p>
+      <p style="margin:4px 0 8px">Para ativar contas reais e pagamentos por Pix/Cartão no Mercado Pago, publique na Vercel + Supabase seguindo <code>SETUP_MONETIZACAO.md</code>.</p>
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600">
         <input type="checkbox" id="svDemoLock" ${state.demoLocked ? 'checked' : ''}>
-        Simular visão de usuário Grátis (bloqueia casos/fichas PRO para teste)
+        Simular visão de usuário Grátis (bloqueia casos/fichas/UBS PRO para teste)
       </label>
     </div>` : '';
 
@@ -209,60 +324,32 @@
       const validUntil = state.profile && state.profile.current_period_end
         ? new Date(state.profile.current_period_end).toLocaleDateString('pt-BR')
         : '—';
+      const planLabel = (state.profile && state.profile.plan) || (pro ? 'pro' : 'free');
       content = `${reasonHTML}
       <div class="sv-acct-card">
         <div><b>Nome:</b> ${esc((state.profile && state.profile.full_name) || state.user?.user_metadata?.full_name || '—')}</div>
         <div><b>E-mail:</b> ${esc(state.user?.email || '—')}</div>
-        <div><b>Plano atual:</b> <span class="tag ${pro ? 'ok' : ''}" style="${pro ? 'background:var(--okbg);color:var(--ok)' : ''}">${pro ? 'PRO Ativo ★' : 'Gratuito'}</span></div>
+        <div><b>Status:</b> <span class="tag" style="${pro ? 'background:var(--okbg);color:var(--ok)' : ''}">${pro ? 'PRO Ativo ★' : 'Gratuito'}</span></div>
+        <div><b>Plano:</b> ${esc(planLabel)}</div>
         ${pro ? `<div><b>Válido até:</b> ${esc(validUntil)}</div>` : ''}
       </div>
       <div class="sv-msg" id="svAuthMsg" hidden></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-        ${!pro ? `<button type="button" class="btn" id="svGoProBtn">Assinar PRO (${esc(priceStr)}/${esc(period)})</button>` : ''}
+        ${!pro ? `<button type="button" class="btn" id="svGoProBtn">Assinar PRO (a partir de ${esc(priceStr)}/${esc(period)})</button>` : `<button type="button" class="btn sec" id="svGoProBtn">Renovar / Estender período</button>`}
         <button type="button" class="btn sec" id="svRefreshSub">Atualizar status</button>
         <button type="button" class="btn sec" id="svLogoutBtn">Sair</button>
       </div>`;
     } else if (tab === 'pro') {
-      const pro = enabled && isPro();
-      content = `${reasonHTML}${demoBanner}
-      <div class="sv-plan-grid">
-        <div class="sv-plan">
-          <h3>Grátis</h3>
-          <div class="sv-price">R$ 0</div>
-          <ul>
-            <li>10 casos clínicos completos (2 por grupo)</li>
-            <li>10 fichas de prescrição e fluxos</li>
-            <li>Calculadora de BIC, Pediatria e 9 Escores</li>
-            <li>Áreas Amarela, Verde, Azul e Prontuário</li>
-          </ul>
-        </div>
-        <div class="sv-plan pro">
-          <span class="tag r">Mais completo</span>
-          <h3>${esc(state.cfg.planTitle || 'Médico Blindado PRO')}</h3>
-          <div class="sv-price">${esc(priceStr)} <span>/${esc(period)}</span></div>
-          <ul>
-            <li><b>Acesso total</b> a todos os casos (132+ e expansão até 1.000 casos)</li>
-            <li>Todas as fichas de prescrição, fluxos e doses por peso</li>
-            <li>Todos os grupos: Adulto, Idoso, Pediatria, Gestante e Puérpera</li>
-            <li>Pagamento seguro via <b>${esc(state.cfg.paymentProvider || 'Mercado Pago')}</b> (Pix ou Cartão)</li>
-          </ul>
-        </div>
-      </div>
-      <div class="sv-msg" id="svAuthMsg" hidden></div>
-      ${pro
-        ? `<div class="sv-msg ok">Sua assinatura PRO já está ativa!</div>`
-        : `<div class="sv-pay-actions">
-            <button type="button" class="btn" id="svPayRec" ${!enabled ? 'disabled' : ''}>Assinar com Cartão (${esc(priceStr)}/${esc(period)})</button>
-            <button type="button" class="btn sec" id="svPayPix" ${!enabled ? 'disabled' : ''}>Pagar 30 dias no Pix (${esc(priceStr)})</button>
-          </div>
-          ${enabled && !state.user ? `<p style="font-size:14px;color:var(--mute);margin:8px 0 0">Você precisa <a href="#" id="svNeedLogin">entrar ou criar uma conta grátis</a> antes de finalizar o pagamento.</p>` : ''}`
-      }`;
+      content = `${reasonHTML}${demoBanner}${planSelectorHTML(enabled)}`;
     }
 
     body.innerHTML = tabsHTML + content;
 
     body.querySelectorAll('[data-atab]').forEach(b => {
       b.onclick = () => renderModal(b.dataset.atab, '');
+    });
+    body.querySelectorAll('[data-pick-plan]').forEach(b => {
+      b.onclick = () => { state.selectedPlan = b.dataset.pickPlan; renderModal('pro', reasonText); };
     });
 
     const demoCb = body.querySelector('#svDemoLock');
@@ -274,6 +361,10 @@
     }
 
     const msgEl = body.querySelector('#svAuthMsg');
+
+    body.querySelectorAll('[data-checkout]').forEach(b => {
+      b.onclick = () => startCheckout(b.dataset.checkout, msgEl);
+    });
 
     const loginForm = body.querySelector('#svLoginForm');
     if (loginForm) {
@@ -360,42 +451,13 @@
         closeModal();
       };
     }
-
-    async function startCheckout(mode) {
-      if (!state.user || !state.session) {
-        return renderModal('cadastro', 'Crie sua conta ou faça login antes de assinar.');
-      }
-      setMsg(msgEl, 'Gerando link de pagamento seguro no Mercado Pago…', '');
-      try {
-        const r = await fetch('/api/create-subscription', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + state.session.access_token
-          },
-          body: JSON.stringify({ mode })
-        });
-        const data = await r.json();
-        if (!r.ok || !data.checkoutUrl) {
-          return setMsg(msgEl, data.error || 'Erro ao iniciar pagamento. Tente novamente.', 'err');
-        }
-        location.href = data.checkoutUrl;
-      } catch (e) {
-        setMsg(msgEl, 'Erro de conexão ao gerar pagamento.', 'err');
-      }
-    }
-
-    const payRec = body.querySelector('#svPayRec');
-    if (payRec) payRec.onclick = () => startCheckout('subscription');
-    const payPix = body.querySelector('#svPayPix');
-    if (payPix) payPix.onclick = () => startCheckout('pix30');
   }
 
   function showPaymentReturnBanner() {
     const p = new URLSearchParams(location.search).get('pagamento');
     if (!p) return;
     const msgs = {
-      sucesso: 'Pagamento recebido! Assim que o Mercado Pago confirmar (geralmente segundos no Pix/Cartão), seu acesso PRO será liberado automaticamente.',
+      sucesso: 'Pagamento recebido! Assim que o Mercado Pago confirmar (segundos no Pix/Cartão), seu acesso PRO será liberado automaticamente.',
       pendente: 'Pagamento pendente de confirmação. Assim que compensar, seu acesso PRO será ativado automaticamente.',
       erro: 'O pagamento não foi concluído. Você pode tentar novamente quando quiser.'
     };
@@ -445,6 +507,8 @@
     canAccessItem,
     getAccessToken,
     refreshProfile,
+    getPlans,
+    startCheckout,
     get config() { return state.cfg; },
     get user() { return state.user; }
   };

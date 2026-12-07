@@ -73,3 +73,15 @@ drop trigger if exists profiles_set_updated_at on public.profiles;
 create trigger profiles_set_updated_at
   before update on public.profiles
   for each row execute procedure public.set_updated_at();
+
+-- =====================================================================
+-- DICA PARA O PROPRIETÁRIO (liberar acesso VIP/cortesia em 1 comando):
+-- Troque o e-mail abaixo e rode no SQL Editor do Supabase quando quiser
+-- liberar PRO vitalício/anual para você ou convidados:
+--
+-- update public.profiles
+-- set subscription_status = 'active',
+--     plan = 'vip_cortesia',
+--     current_period_end = now() + interval '10 years'
+-- where email = 'seu@email.com';
+-- =====================================================================

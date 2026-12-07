@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { updateProfileSubscription } = require('./_lib/supabase');
+const { getProfile, updateProfileSubscription } = require('./_lib/supabase');
 
 function verifySignature(req, dataId) {
   const secret = process.env.MP_WEBHOOK_SECRET;
@@ -19,8 +19,11 @@ function verifySignature(req, dataId) {
   }
 }
 
-function addDaysISO(days) {
-  return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+function extendPeriodISO(existingEnd, days) {
+  const baseMs = existingEnd && new Date(existingEnd).getTime() > Date.now()
+    ? new Date(existingEnd).getTime()
+    : Date.now();
+  return new Date(baseMs + days * 24 * 60 * 60 * 1000).toISOString();
 }
 
 module.exports = async function handler(req, res) {
@@ -46,7 +49,7 @@ module.exports = async function handler(req, res) {
       return res.status(401).json({ error: 'Assinatura de webhook inválida.' });
     }
 
-    // 1. Pagamento avulso / Pix / Cartão (Checkout Pro ou cobrança de assinatura)
+    // 1. Pagamento avulso / Pix / Cartão (Mensal, Semestral, Anual)
     if (topic === 'payment') {
       const r = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`, {
         headers: { Authorization: `Bearer ${mpToken}` }
@@ -57,11 +60,18 @@ module.exports = async function handler(req, res) {
       if (!userId) return res.status(200).json({ ok: true, skipped: 'no-user-ref' });
 
       if (pay.status === 'approved') {
+        const cur = await getProfile(userId);
+        // Evita duplicidade caso o Mercado Pago reenvie o mesmo webhook de pagamento
+        if (cur && cur.mp_payment_id === String(pay.id) && cur.subscription_status === 'active') {
+          return res.status(200).json({ ok: true, duplicate: true });
+        }
+        const days = Math.max(30, Math.min(400, Number((pay.metadata && pay.metadata.days) || 32)));
+        const planName = (pay.metadata && pay.metadata.plan) || 'pro';
         await updateProfileSubscription(userId, {
           subscription_status: 'active',
-          plan: 'pro',
+          plan: planName,
           mp_payment_id: String(pay.id),
-          current_period_end: addDaysISO(32)
+          current_period_end: extendPeriodISO(cur && cur.current_period_end, days)
         });
       } else if (['refunded', 'charged_back', 'cancelled'].includes(pay.status)) {
         await updateProfileSubscription(userId, {
@@ -83,11 +93,12 @@ module.exports = async function handler(req, res) {
       if (!userId) return res.status(200).json({ ok: true, skipped: 'no-user-ref' });
 
       if (sub.status === 'authorized') {
+        const cur = await getProfile(userId);
         await updateProfileSubscription(userId, {
           subscription_status: 'active',
-          plan: 'pro_monthly',
+          plan: 'pro_mensal_recorrente',
           mp_preapproval_id: String(sub.id),
-          current_period_end: addDaysISO(33)
+          current_period_end: extendPeriodISO(cur && cur.current_period_end, 33)
         });
       } else if (['cancelled', 'paused'].includes(sub.status)) {
         await updateProfileSubscription(userId, {
