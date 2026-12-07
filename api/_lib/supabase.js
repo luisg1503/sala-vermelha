@@ -1,6 +1,16 @@
-const SUPABASE_URL = () => (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-const SUPABASE_ANON_KEY = () => process.env.SUPABASE_ANON_KEY || '';
-const SUPABASE_SERVICE_ROLE_KEY = () => process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SUPABASE_URL = () => (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_ANON_KEY = () => (process.env.SUPABASE_ANON_KEY || '').trim();
+const SUPABASE_SERVICE_ROLE_KEY = () => (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+
+function serviceRoleHeaders(extra = {}) {
+  const key = SUPABASE_SERVICE_ROLE_KEY();
+  const headers = Object.assign({ apikey: key }, extra);
+  // Chaves novas do Supabase (sb_secret_...) não são JWT e só devem ir no header apikey
+  if (key && !key.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
+}
 
 function isAuthConfigured() {
   return Boolean(SUPABASE_URL() && SUPABASE_ANON_KEY() && SUPABASE_SERVICE_ROLE_KEY());
@@ -25,10 +35,7 @@ async function getProfile(userId) {
   if (!userId || !isAuthConfigured()) return null;
   const url = `${SUPABASE_URL()}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=*`;
   const r = await fetch(url, {
-    headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY(),
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY()}`
-    }
+    headers: serviceRoleHeaders()
   });
   if (!r.ok) return null;
   const rows = await r.json();
@@ -40,12 +47,10 @@ async function updateProfileSubscription(userId, patch) {
   const url = `${SUPABASE_URL()}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`;
   const r = await fetch(url, {
     method: 'PATCH',
-    headers: {
+    headers: serviceRoleHeaders({
       'Content-Type': 'application/json',
-      apikey: SUPABASE_SERVICE_ROLE_KEY(),
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY()}`,
       Prefer: 'return=representation'
-    },
+    }),
     body: JSON.stringify(patch)
   });
   if (!r.ok) {
