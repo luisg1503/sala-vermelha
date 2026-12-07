@@ -72,7 +72,8 @@ main{max-width:1240px;margin:0 auto;padding:18px max(4vw,14px) 60px}
  <nav class="nav" aria-label="Áreas">
   <a href="#treino" data-v="treino">Treino de casos</a>
   <a href="#fluxos" data-v="fluxos">Fluxos e doses</a>
-  <a href="#prescricoes" data-v="prescricoes">Prescrições por síndrome</a>
+  <a href="#prescricoes" data-v="prescricoes">Prescrições</a>
+  <a href="#meds" data-v="meds">Medicamentos</a>
   <a href="#areas" data-v="areas">Áreas e prontuário</a>
  </nav>
  <button type="button" class="theme-btn" id="themeBtn" aria-label="Alternar tema claro ou escuro">◐ Tema</button>
@@ -217,6 +218,37 @@ th{background:var(--panel)}
 .doc-box ul{padding-left:20px;margin:6px 0 0}
 .doc-box li{margin:5px 0}
 .notice-bar{background:var(--warnbg);border-left:4px solid var(--warn);padding:10px 14px;border-radius:8px;margin:0 0 14px;font-size:15px}
+/* ---------- medicamentos, BIC, pediatria e escores ---------- */
+.subtabs{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 16px}
+.subtabs button{border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:700}
+.subtabs button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px}
+.dcard{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg);display:flex;flex-direction:column;gap:6px}
+.dcard h3{font-size:20px;margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dcard .sub{font-size:14px;color:var(--mute)}
+.dcard .dil{background:var(--panel);border-radius:8px;padding:8px 10px;font-size:15px}
+.dcard .dose-live{background:var(--okbg);color:var(--ok);font-weight:700;padding:8px 10px;border-radius:8px;font-size:15px}
+.dcard .warn-note{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:7px 10px;font-size:14px;font-weight:600}
+.dcard .foot{margin-top:auto;padding-top:6px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px}
+.bic-panel{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--panel);margin:0 0 18px}
+.bic-panel h2{font-size:24px;margin-bottom:6px}
+.bic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px;margin:10px 0}
+.bic-grid label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+.bic-grid input,.bic-grid select{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.bic-out{background:var(--okbg);color:var(--ok);border-radius:10px;padding:12px 14px;font-weight:700;white-space:pre-line;margin-top:10px}
+.bic-out.warn{background:var(--warnbg);color:var(--warn)}
+.bic-out.err{background:var(--redbg);color:var(--red)}
+.score-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:14px;align-items:start}
+.scard{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--bg)}
+.scard h3{font-size:21px;margin:0 0 8px}
+.scard label{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:15px;font-weight:600}
+.scard label.chk{flex-direction:row;align-items:flex-start;gap:8px;font-weight:500;cursor:pointer}
+.scard label.chk input{margin-top:4px;width:18px;height:18px;flex:none}
+.scard select,.scard input[type=number]{min-height:42px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.scard .sout{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--panel);font-weight:700;white-space:pre-line;font-size:15px}
+.scard .sref{margin-top:8px;font-size:13px;color:var(--mute)}
+.hol-box{border:1px solid var(--line);border-left:5px solid var(--blue);border-radius:10px;padding:12px 14px;background:var(--panel);margin:0 0 16px}
+.hol-box h3{font-size:19px;margin:0 0 4px}
 </style>
 <script>/* =====================================================================
    SALA VERMELHA: fonte única de conteúdo (temas = fichas + fluxos)
@@ -6456,20 +6488,448 @@ function bindPump(root) {
   };
 }
 
+/* ---------------- MEDICAMENTOS: BIC padronizada, Bulário adulto, Pediatria e Escores ---------------- */
+const BIC_DRUGS = [
+  { id:'nora', nome:'Noradrenalina (base)', cat:'vaso', catLabel:'Vasopressor', apres:'Ampola hemitartarato 8 mg/4 mL (= 4 mg base/ampola)', dil:'4 ampolas (16 mg base) + SG 5% 234 mL = 250 mL', conc:'64 µg/mL (base)', faixa:'0,05 a 1 µg/kg/min (titular para PAM ≥ 65 mmHg)', obs:'1ª escolha na maioria dos choques. Prescrever sempre em BASE (Errata 2026). Preferir CVC (periférico calibroso provisório).', calc:{ un:'mcg/kg/min', dose:0.1, qtd:16, vol:250, inc:0.05, max:1 } },
+  { id:'vasop', nome:'Vasopressina', cat:'vaso', catLabel:'Vasopressor', apres:'Ampola 20 UI/1 mL', dil:'1 ampola (20 UI) + SF 0,9% 99 mL = 100 mL', conc:'0,2 UI/mL', faixa:'0,01 a 0,04 UI/min (6 a 12 mL/h; padrão 0,03 UI/min = 9 mL/h)', obs:'2ª escolha no choque séptico refratário à noradrenalina. Não titular por peso; atenção à isquemia periférica/esplâncnica.', calc:{ un:'UI/min', dose:0.03, qtd:20, vol:100, inc:0.01, max:0.04 } },
+  { id:'adren', nome:'Adrenalina (epinefrina)', cat:'vaso', catLabel:'Vasopressor', apres:'Ampola 1 mg/1 mL', dil:'10 ampolas (10 mg) + SG 5% 240 mL = 250 mL (ou 6 mg em 100 mL)', conc:'40 µg/mL', faixa:'0,02 a 0,5 µg/kg/min (ou 2 a 10 µg/min na bradicardia)', obs:'1ª escolha na anafilaxia refratária; resgate em choque refratário. Eleva lactato e FC; evitar no choque cardiogênico.', calc:{ un:'mcg/kg/min', dose:0.05, qtd:10, vol:250, inc:0.05, max:0.5 } },
+  { id:'dopa', nome:'Dopamina', cat:'vaso', catLabel:'Vasopressor', apres:'Ampola 50 mg/10 mL (5 mg/mL)', dil:'5 ampolas (250 mg) + SG 5% 200 mL = 250 mL', conc:'1.000 µg/mL', faixa:'5 a 20 µg/kg/min', obs:'Alternativa na bradicardia instável. Evitar como 1ª escolha no choque séptico e no choque cardiogênico (mais arritmias e mortalidade).', calc:{ un:'mcg/kg/min', dose:5, qtd:250, vol:250, inc:2.5, max:20 } },
+  { id:'dobuta', nome:'Dobutamina', cat:'ino', catLabel:'Inotrópico', apres:'Ampola 250 mg/20 mL (12,5 mg/mL)', dil:'1 ampola (250 mg) + SG 5% ou SF 0,9% 230 mL = 250 mL (ou 2 amp em 250 mL = 2.000 µg/mL)', conc:'1.000 µg/mL', faixa:'2 a 20 µg/kg/min', obs:'Inotrópico de escolha no choque cardiogênico / baixo débito. Pode correr em periférico; cautela se PAS < 80 sem vasopressor (vasodilatação β2).', calc:{ un:'mcg/kg/min', dose:2.5, qtd:250, vol:250, inc:2.5, max:20 } },
+  { id:'ntg', nome:'Nitroglicerina (Tridil®)', cat:'vasod', catLabel:'Vasodilatador', apres:'Ampola 50 mg/10 mL (5 mg/mL)', dil:'1 ampola (50 mg) + SG 5% ou SF 0,9% 240 mL = 250 mL (frasco Ecoflac/vidro)', conc:'200 µg/mL', faixa:'5 a 200 µg/min (iniciar 5–10 µg/min = 1,5–3 mL/h)', obs:'1ª escolha no EAP hipertensivo e dor isquêmica refratária. Contraindicada se PAS < 90 mmHg, IAM de VD ou uso de inibidor de PDE5.', calc:{ un:'mcg/min', dose:10, qtd:50, vol:250, inc:10, max:200 } },
+  { id:'nipride', nome:'Nitroprussiato de sódio (Nipride®)', cat:'vasod', catLabel:'Vasodilatador', apres:'Ampola 50 mg/2 mL (25 mg/mL)', dil:'1 ampola (50 mg) + SG 5% 248 mL = 250 mL (proteger da luz!)', conc:'200 µg/mL', faixa:'0,25 a 5 µg/kg/min (máx. 10 µg/kg/min por poucos minutos)', obs:'Emergência hipertensiva (encefalopatia, dissecção após betabloqueador). Atenção em nefropatas/uso > 48 h (toxicidade por tiocianato/cianeto).', calc:{ un:'mcg/kg/min', dose:0.5, qtd:50, vol:250, inc:0.5, max:5 } },
+  { id:'mida', nome:'Midazolam (Dormonid®)', cat:'sed', catLabel:'Sedativo', apres:'Ampola 50 mg/10 mL (5 mg/mL)', dil:'4 ampolas (200 mg) + SF 0,9% 60 mL = 100 mL (ou + 100 mL = 140 mL, conferir volume final)', conc:'2 mg/mL (em 100 mL final)', faixa:'0,02 a 0,1 mg/kg/h (titular por RASS)', obs:'Associar SEMPRE à analgesia! Acumula em idosos, obesos e DRC; aumenta risco de delirium em uso prolongado.', calc:{ un:'mg/kg/h', dose:0.05, qtd:200, vol:100, inc:0.02, max:0.2 } },
+  { id:'propofol', nome:'Propofol 1%', cat:'sed', catLabel:'Sedativo', apres:'Frasco/ampola 200 mg/20 mL (10 mg/mL)', dil:'PURO (sem diluir) em seringa ou frasco dedicado', conc:'10 mg/mL (10.000 µg/mL)', faixa:'5 a 50 µg/kg/min (≈ 0,3 a 3 mg/kg/h)', obs:'Meia-vida curta e despertar rápido. SEM efeito analgésico! Causa hipotensão; vigiar triglicerídeos e síndrome da infusão do propofol.', calc:{ un:'mcg/kg/min', dose:20, qtd:500, vol:50, inc:10, max:50 } },
+  { id:'dexmed', nome:'Dexmedetomidina (Precedex®)', cat:'sed', catLabel:'Sedativo', apres:'Frasco 200 µg/2 mL (100 µg/mL)', dil:'2 ampolas (400 µg) + SF 0,9% 96 mL = 100 mL (ou 1 amp 200 µg em 50 mL)', conc:'4 µg/mL', faixa:'0,2 a 0,7 µg/kg/h (máx. 1,4 µg/kg/h)', obs:'Mínima depressão respiratória; excelente no desmame de VM e agitação/delirium. NÃO fazer bolus (risco de bradicardia e hipotensão).', calc:{ un:'mcg/kg/h', dose:0.4, qtd:0.4, vol:100, inc:0.2, max:1.4 } },
+  { id:'fenta', nome:'Fentanila (Fentanil®)', cat:'analg', catLabel:'Analgésico', apres:'Ampola 500 µg/10 mL (50 µg/mL)', dil:'4 ampolas (2.000 µg = 2 mg) + SF 0,9% 60 mL = 100 mL (ou puro 50 µg/mL)', conc:'20 µg/mL (em 100 mL final)', faixa:'0,5 a 2 µg/kg/h (titular pela dor/BPS)', obs:'Analgésico padrão em VM. Pode causar hipotensão e constipação; acumula em infusões prolongadas (lipofílico).', calc:{ un:'mcg/kg/h', dose:1, qtd:2, vol:100, inc:0.5, max:3 } },
+  { id:'morfina', nome:'Morfina', cat:'analg', catLabel:'Analgésico', apres:'Ampola 10 mg/1 mL', dil:'10 ampolas (100 mg) + SF 0,9% 90 mL = 100 mL', conc:'1 mg/mL', faixa:'1 a 5 mg/h (titular conforme dor e função renal)', obs:'Evitar infusão contínua em insuficiência renal (acúmulo de metabólitos ativos -> sedação e depressão respiratória).', calc:{ un:'mg/h', dose:2, qtd:100, vol:100, inc:1, max:10 } },
+  { id:'cetamina', nome:'Cetamina (Ketamin®)', cat:'analg', catLabel:'Analgésico', apres:'Frasco 500 mg/10 mL (50 mg/mL)', dil:'500 mg (10 mL) + SF 0,9% 90 mL = 100 mL', conc:'5 mg/mL', faixa:'0,1 a 0,5 mg/kg/h (analgossedação / broncoespasmo) até 1–2 mg/kg/h', obs:'Preserva PA e promove broncodilatação (útil na asma grave e choque). Pode causar alucinações/taquicardia (mitigadas com benzodiazepínico).', calc:{ un:'mg/kg/h', dose:0.3, qtd:500, vol:100, inc:0.2, max:2 } },
+  { id:'cisatra', nome:'Cisatracúrio', cat:'bnm', catLabel:'Bloqueador NM', apres:'Ampola 10 mg/5 mL ou 20 mg/10 mL (2 mg/mL)', dil:'100 mg (50 mL) + SF 0,9% 50 mL = 100 mL (conferir apresentação)', conc:'1 mg/mL (1.000 µg/mL)', faixa:'1 a 3 µg/kg/min', obs:'BNM de escolha em UTI (eliminação de Hofmann, independente de rim/fígado). USAR SOMENTE SOB ANALGOSSEDAÇÃO PROFUNDA (RASS -4/-5)!', calc:{ un:'mcg/kg/min', dose:1.5, qtd:100, vol:100, inc:0.5, max:3 } },
+  { id:'rocu', nome:'Rocurônio', cat:'bnm', catLabel:'Bloqueador NM', apres:'Frasco 50 mg/5 mL (10 mg/mL)', dil:'200 mg (4 frascos = 20 mL) + SF 0,9% 80 mL = 100 mL', conc:'2 mg/mL (2.000 µg/mL)', faixa:'5 a 12 µg/kg/min (≈ 0,3 a 0,7 mg/kg/h)', obs:'Alternativa ao cisatracúrio em BIC. USAR SOMENTE SOB ANALGOSSEDAÇÃO PROFUNDA (RASS -4/-5) e monitorar TOF se disponível.', calc:{ un:'mcg/kg/min', dose:8, qtd:200, vol:100, inc:2, max:12 } },
+  { id:'amio', nome:'Amiodarona (Ancoron®)', cat:'arr', catLabel:'Antiarrítmico', apres:'Ampola 150 mg/3 mL (50 mg/mL)', dil:'6 ampolas (900 mg = 18 mL) + SG 5% 232 mL = 250 mL (somente SG 5%!)', conc:'3,6 mg/mL', faixa:'1 mg/min nas 1ªs 6 h (≈ 16,7 mL/h), depois 0,5 mg/min por 18 h (≈ 8,3 mL/h)', obs:'Sempre diluir em SG 5%. Vigiar hipotensão, bradicardia, prolongamento de QT e flebite (preferir CVC se concentração > 2 mg/mL).', calc:{ un:'mg/min', dose:1, qtd:900, vol:250, inc:0.5, max:1.5 } },
+  { id:'lido', nome:'Lidocaína 2% (sem vasoconstritor)', cat:'arr', catLabel:'Antiarrítmico', apres:'Frasco 20 mg/mL (2%)', dil:'1.000 mg (50 mL) + SG 5% ou SF 0,9% 200 mL = 250 mL', conc:'4 mg/mL', faixa:'1 a 4 mg/min (após ataque de 1 a 1,5 mg/kg EV)', obs:'Alternativa na TV sustentada refratária à amiodarona. Reduzir dose na IC e hepatopatia; vigiar neurotoxicidade (parestesias, convulsão).', calc:{ un:'mg/min', dose:2, qtd:1000, vol:250, inc:0.5, max:4 } },
+  { id:'hnf', nome:'Heparina não fracionada (HNF)', cat:'out', catLabel:'Anticoagulante / Metab.', apres:'Frasco 25.000 UI/5 mL (5.000 UI/mL)', dil:'25.000 UI (5 mL) + SF 0,9% 245 mL = 250 mL', conc:'100 UI/mL', faixa:'TEV: 18 UI/kg/h (após bolus 80 UI/kg) · SCA: 12 UI/kg/h (máx. 1.000 UI/h)', obs:'Guiar por TTPa a cada 6 h (alvo relação 1,5 a 2,5). Vigiar plaquetas no 3º–5º dia (HIT).', calc:{ un:'UI/kg/h', dose:18, qtd:25000, vol:250, inc:2, max:24 } },
+  { id:'insulina', nome:'Insulina regular (CAD / EHH)', cat:'out', catLabel:'Anticoagulante / Metab.', apres:'Frasco 100 UI/mL', dil:'50 UI (0,5 mL) + SF 0,9% 250 mL (desprezar 50 mL pelo equipo por adsorção)', conc:'0,2 UI/mL', faixa:'0,1 UI/kg/h (com bolus) ou 0,14 UI/kg/h (sem bolus)', obs:'NUNCA iniciar com K < 3,5 mEq/L! Glicemia capilar 1/1 h; associar SG 5% quando glicemia ≤ 250 mg/dL.', calc:{ un:'UI/kg/h', dose:0.1, qtd:50, vol:250, inc:0.05, max:0.2 } }
+];
+
+const PED_DRUGS = [
+  /* Emergência */
+  { nome:'Adrenalina 1:1.000 (1 mg/mL) — Anafilaxia IM', cat:'emerg', catLabel:'Emergência', apres:'Ampola 1 mg/mL (sem diluir)', regra:'0,01 mg/kg (= 0,01 mL/kg) IM face anterolateral da coxa · repetir 5–15 min SN', calc: w => `${fmt(Math.min(0.5, w * 0.01))} mg (${fmt(Math.min(0.5, w * 0.01))} mL) IM · máx. 0,5 mL`, obs:'Conferir 1 mg/mL (não diluir para IM).' },
+  { nome:'Adrenalina 1:10.000 (0,1 mg/mL) — PCR EV/IO', cat:'emerg', catLabel:'Emergência', apres:'1 mL (1 mg) + 9 mL SF 0,9% = 0,1 mg/mL', regra:'0,01 mg/kg (= 0,1 mL/kg da 1:10.000) EV/IO a cada 3–5 min', calc: w => `${fmt(Math.min(1, w * 0.01))} mg (${fmt(Math.min(10, w * 0.1))} mL da 1:10.000) EV/IO · máx. 1 mg`, obs:'Usar sempre solução 1:10.000 para EV/IO.' },
+  { nome:'Midazolam — Estado de mal epiléptico', cat:'emerg', catLabel:'Emergência', apres:'Ampola 5 mg/mL (15 mg/3 mL ou 50 mg/10 mL)', regra:'EV: 0,1 mg/kg (máx. 10 mg) · IM/IN (sem acesso): 0,2 mg/kg (máx. 10 mg)', calc: w => `EV: ${fmt(Math.min(10, w * 0.1))} mg (${fmt(Math.min(2, w * 0.02))} mL) · IM: ${fmt(Math.min(10, w * 0.2))} mg (${fmt(Math.min(2, w * 0.04))} mL)`, obs:'1ª linha sem acesso venoso: IM/intranasal não atrasa tratamento.' },
+  { nome:'Fenitoína (ataque) — Convulsão', cat:'emerg', catLabel:'Emergência', apres:'Ampola 250 mg/5 mL (50 mg/mL)', regra:'20 mg/kg EV diluído SOMENTE em SF 0,9% (infusão ≤ 1 mg/kg/min, em ~20 min)', calc: w => `${fmt(Math.min(1500, w * 20))} mg (${fmt(Math.min(30, w * 0.4))} mL da ampola) EV em SF 0,9% · máx. 1.500 mg`, obs:'Monitor cardíaco durante infusão; precipita em SG 5%.' },
+  { nome:'Fenobarbital (ataque) — Convulsão', cat:'emerg', catLabel:'Emergência', apres:'Ampola 200 mg/2 mL (100 mg/mL)', regra:'20 mg/kg EV lento (≤ 1–2 mg/kg/min)', calc: w => `${fmt(Math.min(1000, w * 20))} mg (${fmt(Math.min(10, w * 0.2))} mL) EV lento · máx. 1.000 mg`, obs:'Vigiar depressão respiratória e hipotensão.' },
+  { nome:'Sulfato de magnésio 50% — Asma grave', cat:'emerg', catLabel:'Emergência', apres:'Ampola 50% (500 mg/mL)', regra:'50 mg/kg EV em 20–30 min diluído em SF 0,9% 50–100 mL (máx. 2 g)', calc: w => `${fmt(Math.min(2000, w * 50))} mg (${fmt(Math.min(4, w * 0.1))} mL de MgSO4 50%) EV em 20–30 min`, obs:'Vigiar hipotensão e rubor durante infusão.' },
+  { nome:'Glicose 10% (SG 10%) — Hipoglicemia', cat:'emerg', catLabel:'Emergência', apres:'Soro glicosado 10%', regra:'Lactentes/crianças: 5 mL/kg EV (0,5 g/kg) · RN: 2 mL/kg', calc: w => `${fmt(Math.min(250, w * 5))} mL de SG 10% EV em 2–3 min · máx. 250 mL`, obs:'Rechecar glicemia capilar em 15 min.' },
+  { nome:'Adenosina — TSV pediátrica', cat:'emerg', catLabel:'Emergência', apres:'Ampola 6 mg/2 mL (3 mg/mL)', regra:'1ª dose: 0,1 mg/kg (máx. 6 mg) · 2ª dose: 0,2 mg/kg (máx. 12 mg) bolus ultrarrápido + flush', calc: w => `1ª: ${fmt(Math.min(6, w * 0.1))} mg · 2ª: ${fmt(Math.min(12, w * 0.2))} mg EV rápido`, obs:'Administrar na veia mais proximal com torneirinha de 3 vias.' },
+
+  /* Analgésicos e Antitérmicos */
+  { nome:'Dipirona gotas 500 mg/mL', cat:'analg', catLabel:'Analgésico / Antitérmico', apres:'Solução oral gotas 500 mg/mL (25 mg/gota)', regra:'0,5 a 1 gota/kg/dose (15–25 mg/kg) 6/6 h se dor/febre (máx. 40 gotas/dose)', calc: w => `${Math.min(40, Math.max(1, Math.round(w * 0.6)))} a ${Math.min(40, Math.round(w))} gotas VO 6/6 h (> 3 meses)`, obs:'Evitar em < 3 meses ou < 5 kg.' },
+  { nome:'Dipirona injetável 1.000 mg/2 mL (500 mg/mL)', cat:'analg', catLabel:'Analgésico / Antitérmico', apres:'Ampola 1 g/2 mL', regra:'15 a 20 mg/kg/dose (≈ Peso × 0,03 a Peso ÷ 25 em mL) EV/IM 6/6 h (máx. 2 mL = 1 g)', calc: w => `${fmt(Math.min(1000, w * 20))} mg (${fmt(Math.min(2, w * 0.04))} mL) EV diluído lento 6/6 h`, obs:'Diluir em AD/SF 0,9% e infundir lento para evitar hipotensão.' },
+  { nome:'Paracetamol gotas 200 mg/mL', cat:'analg', catLabel:'Analgésico / Antitérmico', apres:'Solução oral gotas 200 mg/mL (≈ 10–13 mg/gota)', regra:'10 a 15 mg/kg/dose (≈ 1 gota/kg) 6/6 h (máx. 50 gotas/dose e 75 mg/kg/dia)', calc: w => `${Math.min(50, Math.round(w))} gotas (${fmt(Math.min(750, w * 13))} mg) VO 6/6 h · máx. 5 doses/dia`, obs:'Atenção a dose cumulativa para evitar hepatotoxicidade.' },
+  { nome:'Ibuprofeno gotas 100 mg/mL', cat:'analg', catLabel:'Analgésico / Antitérmico', apres:'Gotas 100 mg/mL (10 mg/gota; na versão 50 mg/mL usar o dobro de gotas)', regra:'1 gota/kg/dose (10 mg/kg) 6/6 a 8/8 h (> 6 meses; máx. 40 gotas = 400 mg)', calc: w => `${Math.min(40, Math.round(w))} gotas (100 mg/mL) VO 6/6–8/8 h (> 6 meses)`, obs:'EVITAR em suspeita de dengue, desidratação importante, varicela ou < 6 meses!' },
+
+  /* Antibióticos */
+  { nome:'Amoxicilina suspensão 250 mg/5 mL', cat:'atb', catLabel:'Antibiótico', apres:'Suspensão oral 250 mg/5 mL (50 mg/mL)', regra:'50 mg/kg/dia de 8/8 h (regra prática: Peso ÷ 3 = mL por dose 8/8 h; máx. 10 mL/dose)', calc: w => `${fmt(Math.min(10, w / 3))} mL VO 8/8 h (50 mg/kg/dia) · dobrar se OMA/PAC 90 mg/kg/dia`, obs:'Para 90 mg/kg/dia (OMA grave/PAC): preferir suspensão 400 mg/5 mL de 12/12 h.' },
+  { nome:'Amoxicilina + Clavulanato 250+62,5 mg/5 mL', cat:'atb', catLabel:'Antibiótico', apres:'Suspensão 250/62,5 mg/5 mL (8/8 h) ou 400/57 mg/5 mL (12/12 h)', regra:'250/5: Peso ÷ 3 = mL 8/8 h · 400/5 (12/12 h): Peso ÷ 3 = mL 12/12 h (máx. 10 mL/dose)', calc: w => `${fmt(Math.min(10, w / 3))} mL VO por tomada (8/8 h na 250/5 ou 12/12 h na 400/5)`, obs:'Administrar junto às refeições reduz diarreia.' },
+  { nome:'Azitromicina suspensão 200 mg/5 mL', cat:'atb', catLabel:'Antibiótico', apres:'Suspensão oral 200 mg/5 mL (40 mg/mL)', regra:'10 mg/kg/dia (Peso ÷ 4 = mL) 1x/dia por 3 a 5 dias (máx. 500 mg = 12,5 mL)', calc: w => `${fmt(Math.min(12.5, w / 4))} mL (${fmt(Math.min(500, w * 10))} mg) VO 1x/dia por 3–5 dias`, obs:'Usar em pneumonia atípica ou alergia a betalactâmicos.' },
+  { nome:'Cefalexina suspensão 250 mg/5 mL', cat:'atb', catLabel:'Antibiótico', apres:'Suspensão oral 250 mg/5 mL (50 mg/mL)', regra:'50 mg/kg/dia de 6/6 h (Peso ÷ 4 = mL por dose 6/6 h; máx. 10 mL = 500 mg/dose)', calc: w => `${fmt(Math.min(10, w / 4))} mL VO 6/6 h por 7–10 dias`, obs:'Infecções de pele/partes moles não purulentas e ITU baixa sensível.' },
+  { nome:'Ceftriaxona EV / IM', cat:'atb', catLabel:'Antibiótico', apres:'Frasco-ampola 500 mg e 1 g', regra:'50 mg/kg/dia 1x/dia (meningite/sepse grave: 100 mg/kg/dia ÷ 12/12 h; máx. 2 g/dose)', calc: w => `Habitual: ${fmt(Math.min(2000, w * 50))} mg/dia · Grave/meningite: ${fmt(Math.min(4000, w * 100))} mg/dia`, obs:'NÃO misturar com soluções contendo cálcio (RL/gluconato de cálcio); evitar em RN ictérico.' },
+  { nome:'Penicilina G Benzatina IM', cat:'atb', catLabel:'Antibiótico', apres:'Frasco 600.000 UI e 1.200.000 UI', regra:'≤ 20–25 kg: 600.000 UI IM dose única · > 25 kg: 1.200.000 UI IM dose única', calc: w => w <= 25 ? '600.000 UI IM dose única' : '1.200.000 UI IM dose única', obs:'Faringoamigdalite estreptocócica (S. pyogenes).' },
+
+  /* Corticoides e Asma */
+  { nome:'Prednisolona solução 3 mg/mL (Prelone®)', cat:'resp', catLabel:'Corticoide / Asma', apres:'Solução oral 3 mg/mL', regra:'1 mg/kg/dia (= Peso ÷ 3 em mL) 1x/dia por 3 a 5 dias (máx. 40–60 mg = 13–20 mL/dia)', calc: w => `${fmt(Math.min(20, w / 3))} mL (${fmt(Math.min(60, w))} mg) VO 1x/dia por 3–5 dias`, obs:'1ª escolha oral na crise de asma pediátrica.' },
+  { nome:'Dexametasona injetável 4 mg/mL (Laringite / Asma)', cat:'resp', catLabel:'Corticoide / Asma', apres:'Ampola 4 mg/mL', regra:'Laringite/crupe: 0,6 mg/kg EV/IM dose única (máx. 10 mg) · Outras: 0,15–0,3 mg/kg', calc: w => `Crupe (0,6 mg/kg): ${fmt(Math.min(10, w * 0.6))} mg (${fmt(Math.min(2.5, w * 0.15))} mL) EV/IM`, obs:'Diluir e infundir lento (evita prurido perineal intenso).' },
+  { nome:'Hidrocortisona EV (Solucortef®)', cat:'resp', catLabel:'Corticoide / Asma', apres:'Frasco 100 mg e 500 mg', regra:'Asma grave: 5 mg/kg/dose (máx. 200 mg) · Anafilaxia adjuvante: 5–10 mg/kg EV', calc: w => `Asma (5 mg/kg): ${fmt(Math.min(200, w * 5))} mg EV · Máx. 200 mg/dose`, obs:'Corticoide NÃO substitui adrenalina na anafilaxia.' },
+  { nome:'Salbutamol spray (100 µg/puff) com espaçador', cat:'resp', catLabel:'Corticoide / Asma', apres:'Aerossol 100 µg/jato com espaçador', regra:'Crise: 4 a 8 puffs (< 20 kg: 4–6; ≥ 20 kg: 6–8) a cada 20 min na 1ª hora', calc: w => w < 20 ? '4 a 6 puffs com espaçador a cada 20 min (3 ciclos)' : '6 a 8 puffs com espaçador a cada 20 min (3 ciclos)', obs:'Spray com espaçador tem eficácia igual ou superior à nebulização.' },
+
+  /* Antialérgicos */
+  { nome:'Desloratadina suspensão 0,5 mg/mL', cat:'alerg', catLabel:'Antialérgico', apres:'Xarope 0,5 mg/mL', regra:'6–11 m: 2 mL · 1–5 anos: 2,5 mL · 6–11 anos: 5 mL · ≥ 12 anos: 10 mL 1x/dia', calc: w => w < 10 ? '2 mL (6–11 m) VO 1x/dia' : w < 20 ? '2,5 mL (1–5 anos) VO 1x/dia' : w < 38 ? '5 mL (6–11 anos) VO 1x/dia' : '10 mL (≥ 12 anos) VO 1x/dia', obs:'2ª geração (não sedativo); conferir sempre pela idade.' },
+  { nome:'Dexclorfeniramina solução 2 mg/5 mL (Polaramine®)', cat:'alerg', catLabel:'Antialérgico', apres:'Solução oral 0,4 mg/mL', regra:'2–6 anos: 1,25 mL · 6–12 anos: 2,5 mL · > 12 anos: 5 mL 8/8 h (> 2 anos)', calc: w => w < 12 ? 'Evitar em < 2 anos' : w < 22 ? '1,25 mL VO 8/8 h (2–6 anos)' : w < 40 ? '2,5 mL VO 8/8 h (6–12 anos)' : '5 mL VO 8/8 h (> 12 anos)', obs:'1ª geração: causa sonolência; evitar em < 2 anos.' },
+  { nome:'Hidroxizina solução 2 mg/mL (10 mg/5 mL)', cat:'alerg', catLabel:'Antialérgico', apres:'Solução oral 2 mg/mL', regra:'0,5 mg/kg/dose (≈ Peso ÷ 4 em mL) 6/6 a 8/8 h (> 6 kg; máx. 12,5 mL = 25 mg)', calc: w => w <= 6 ? 'Cautela / evitar em ≤ 6 kg' : `${fmt(Math.min(12.5, w / 4))} mL VO 6/6–8/8 h`, obs:'Útil em prurido/urticária intensa; pode causar sedação.' },
+
+  /* Antieméticos e GI */
+  { nome:'Ondansetrona EV / VO (Vonau®)', cat:'gi', catLabel:'Antiemético / GI', apres:'Ampola 2 mg/mL · Comprimido orodispersível 4 e 8 mg', regra:'0,15 mg/kg/dose EV/VO 8/8 h (> 6 meses; máx. 4 mg < 12 anos ou 8 mg adolescentes)', calc: w => `${fmt(Math.min(8, w * 0.15))} mg (${fmt(Math.min(4, w * 0.075))} mL EV) 8/8 h (> 6 meses)`, obs:'1ª escolha segura em pediatria! NÃO usar metoclopramida (Plasil®) em < 18 anos (risco de distonia/extrapiramidal).' },
+  { nome:'Dimenidrinato gotas 25 mg/mL (Dramin®)', cat:'gi', catLabel:'Antiemético / GI', apres:'Solução oral gotas 25 mg/mL (≈ 1,25 mg/gota)', regra:'1 gota/kg/dose 6/6 h (> 2 anos; máx. 40 gotas/dose)', calc: w => `${Math.min(40, Math.round(w))} gotas VO 6/6 h (> 2 anos)`, obs:'Pode causar sonolência; preferir ondansetrona na gastroenterite.' },
+  { nome:'Omeprazol EV / VO', cat:'gi', catLabel:'Antiemético / GI', apres:'Frasco EV 40 mg', regra:'1 mg/kg/dia EV/VO 1x/dia (máx. 40 mg/dia)', calc: w => `${fmt(Math.min(40, w))} mg 1x/dia · máx. 40 mg`, obs:'Indicar apenas com indicação definida (HDA, úlcera, DRGE grave).' },
+  { nome:'Carvão ativado (Intoxicação aguda < 1 h)', cat:'gi', catLabel:'Antiemético / GI', apres:'Pó para suspensão oral/SNG', regra:'1 g/kg dose única VO/SNG dentro de 1 h da ingestão (máx. 50 g)', calc: w => `${fmt(Math.min(50, w))} g VO/SNG em água · máx. 50 g`, obs:'Contraindicado em via aérea desprotegida, cáusticos, hidrocarbonetos, álcoois e metais.' },
+
+  /* Antiparasitários */
+  { nome:'Albendazol suspensão 400 mg/10 mL', cat:'para', catLabel:'Antiparasitário', apres:'Suspensão oral 40 mg/mL (frasco 10 mL)', regra:'> 2 anos: 10 mL (400 mg) dose única (giardíase: 5 dias; estrongiloidíase/teníase: 3 dias)', calc: w => w < 12 ? 'Evitar em < 2 anos (consultar protocolo pediátrico)' : '10 mL (400 mg) VO 1x/dia (1 dia helmintos · 5 dias giárdia)', obs:'Evitar em < 2 anos e gestantes.' },
+  { nome:'Nitazoxanida 20 mg/mL (Annita®)', cat:'para', catLabel:'Antiparasitário', apres:'Suspensão oral 20 mg/mL', regra:'7,5 mg/kg/dose (= Peso × 0,375 mL) 12/12 h por 3 dias (> 1 ano; máx. 15 mL)', calc: w => `${fmt(Math.min(15, w * 0.375))} mL VO 12/12 h por 3 dias (> 1 ano)`, obs:'Administrar com alimentos.' },
+  { nome:'Ivermectina 6 mg (Escabiose / Pediculose)', cat:'para', catLabel:'Antiparasitário', apres:'Comprimido 6 mg', regra:'200 µg/kg dose única (> 15 kg; repetir em 7–14 dias se escabiose)', calc: w => w < 15 ? 'Contraindicado < 15 kg (usar permetrina tópica)' : w <= 24 ? '½ comprimido (3 mg) VO dose única' : w <= 35 ? '1 comprimido (6 mg) VO dose única' : w <= 50 ? '1½ comprimido (9 mg) VO dose única' : w <= 65 ? '2 comprimidos (12 mg) VO dose única' : '2½ a 3 comprimidos VO dose única', obs:'Não usar em crianças < 15 kg ou < 5 anos.' }
+];
+
+function hollidaySegar(w) {
+  if (!w || w <= 0) return null;
+  let vol24 = 0;
+  if (w <= 10) vol24 = w * 100;
+  else if (w <= 20) vol24 = 1000 + (w - 10) * 50;
+  else vol24 = 1500 + (w - 20) * 20;
+  vol24 = Math.min(2400, vol24);
+  const mlh = vol24 / 24;
+  return { vol24, mlh, q6: vol24 / 4 };
+}
+
+/* Índice deduplicado de medicamentos das 106 fichas */
+let BULARIO_CACHE = null;
+function getBulario() {
+  if (BULARIO_CACHE) return BULARIO_CACHE;
+  const map = new Map();
+  TEMAS.forEach(t => {
+    t.meds.forEach(m => {
+      const key = norm(m.n).replace(/\s*\([^)]*\)/g, '').trim();
+      if (!map.has(key)) {
+        map.set(key, { key, n: m.n, papel: m.papel, pk: m.pk, mx: m.mx, u: m.u, entries: [] });
+      }
+      map.get(key).entries.push({ temaId: t.id, temaNome: t.nome, m });
+    });
+  });
+  BULARIO_CACHE = [...map.values()].sort((a, b) => a.n.localeCompare(b.n, 'pt-BR'));
+  return BULARIO_CACHE;
+}
+
+function renderMeds(sub) {
+  const active = ['bic', 'adulto', 'ped', 'escores'].includes(sub) ? sub : (S.sel.meds || 'bic');
+  S.sel.meds = active; save();
+  const tabs = [['bic','Infusão contínua (BIC)'],['adulto','Bulário de emergência'],['ped','Pediatria por peso'],['escores','Escores clínicos']];
+  app.innerHTML = `<div class="pagehead"><h1>Medicamentos e calculadoras</h1><p>Consulta rápida de diluições em BIC, bulário das 106 síndromes, doses pediátricas por peso e escores clínicos de plantão.</p></div>
+   <div class="subtabs" role="group" aria-label="Áreas de medicamentos">${tabs.map(([k, l]) => `<button type="button" data-mtab="${k}" aria-pressed="${active === k}">${l}</button>`).join('')}</div>
+   <div id="meds-body"></div>`;
+  app.querySelectorAll('[data-mtab]').forEach(b => b.onclick = () => { location.hash = 'meds-' + b.dataset.mtab; });
+  const body = $('#meds-body');
+  if (active === 'bic') renderMedsBIC(body);
+  else if (active === 'adulto') renderMedsAdulto(body);
+  else if (active === 'ped') renderMedsPed(body);
+  else renderMedsEscores(body);
+}
+
+function renderMedsBIC(body) {
+  const cats = [['todos','Todas'],['vaso','Vasopressores'],['ino','Inotrópicos'],['vasod','Vasodilatadores'],['sed','Sedativos'],['analg','Analgésicos'],['bnm','Bloqueadores NM'],['arr','Antiarrítmicos'],['out','Outros']];
+  let curCat = 'todos', curQ = '';
+  body.innerHTML = `<div class="notice-bar"><b>Segurança em BIC:</b> nunca usar bloqueador neuromuscular sem analgossedação profunda (RASS -4/-5). Sempre associar analgesia à sedação e conferir a concentração final e o protocolo da sua instituição.</div>
+   <section class="bic-panel" id="bic-calc-box">
+     <h2>Calculadora de bomba de infusão (BIC)</h2>
+     <p style="color:var(--mute);margin-top:0">Selecione uma droga nos cartões abaixo para pré-preencher, ou digite manualmente. Suporta conversão direta, reversa e tabela de titulação.</p>
+     <div class="bic-grid">
+       <label>Peso (kg)<input id="b-peso" type="number" step="any" value="70"></label>
+       <label>Unidade da dose<select id="b-un">
+         <option value="mcg/kg/min">mcg/kg/min</option><option value="mcg/kg/h">mcg/kg/h</option>
+         <option value="mcg/min">mcg/min</option><option value="mcg/h">mcg/h</option>
+         <option value="mg/kg/min">mg/kg/min</option><option value="mg/kg/h">mg/kg/h</option>
+         <option value="mg/min">mg/min</option><option value="mg/h">mg/h</option>
+         <option value="UI/kg/min">UI/kg/min</option><option value="UI/kg/h">UI/kg/h</option>
+         <option value="UI/min">UI/min</option><option value="UI/h">UI/h</option>
+       </select></label>
+       <label>Dose prescrita<input id="b-dose" type="number" step="any" value="0.1"></label>
+       <label>Quantidade total (mg ou UI)<input id="b-qtd" type="number" step="any" value="16"></label>
+       <label>Volume FINAL da solução (mL)<input id="b-vol" type="number" step="any" value="250"></label>
+       <label>Casas decimais da bomba<select id="b-dec"><option value="0">0</option><option value="1" selected>1</option><option value="2">2</option></select></label>
+       <label>Conversão reversa (mL/h atuais)<input id="b-rev" type="number" step="any" value="6.6"></label>
+       <label>Incremento para tabela<input id="b-inc" type="number" step="any" value="0.05"></label>
+       <label>Dose máxima (tabela)<input id="b-max" type="number" step="any" value="0.5"></label>
+     </div>
+     <div id="b-out" class="bic-out"></div>
+     <details style="margin-top:10px"><summary style="cursor:pointer;font-weight:700">Ver tabela de titulação automática</summary><div class="scroll" id="b-tit" style="margin-top:8px"></div></details>
+   </section>
+   <div class="bar"><input type="search" id="bic-q" placeholder="Buscar droga em BIC (ex.: noradrenalina, propofol, fentanil…)" aria-label="Buscar drogas BIC"><div class="chips" id="bic-chips">${cats.map(([k, l]) => `<button class="chip" data-bcat="${k}" aria-pressed="${k === 'todos'}">${l}</button>`).join('')}</div></div>
+   <div class="dgrid" id="bic-list"></div>`;
+
+  const num = id => { const v = $('#' + id).value.trim().replace(',', '.'); return v === '' ? NaN : Number(v); };
+  function calcBIC() {
+    const u = $('#b-un').value, p = num('b-peso'), d = num('b-dose'), q = num('b-qtd'), v = num('b-vol'), dec = num('b-dec');
+    const kg = u.includes('/kg/'), perMin = u.endsWith('/min');
+    const c = q * (u.startsWith('mcg') ? 1000 : 1) / v;
+    const k = (kg ? p : 1) * (perMin ? 60 : 1);
+    const out = $('#b-out'), tit = $('#b-tit');
+    if (!(u && [d, q, v, dec, k].every(x => Number.isFinite(x) && x > 0))) {
+      out.className = 'bic-out err'; out.textContent = 'Preencha valores positivos válidos para calcular.'; tit.innerHTML = ''; return;
+    }
+    const rate = d * k / c, r = Number(rate.toFixed(dec));
+    const eff = r * c / k;
+    const dev = r === 0 || Math.abs(r - rate) / rate > 0.05;
+    const rev = num('b-rev');
+    out.className = 'bic-out' + (dev ? ' warn' : '');
+    out.textContent = `Concentração final: ${fmt(c)} ${u.split('/')[0]}/mL\nVelocidade exata: ${fmt(rate)} mL/h → Programar na BIC: ${fmt(r)} mL/h\nDose efetiva programada: ${fmt(eff)} ${u}`
+      + (dev ? '\nALERTA: o arredondamento altera a dose em mais de 5% ou zera a infusão — ajuste diluição ou casas decimais.' : '')
+      + (Number.isFinite(rev) && rev >= 0 ? `\nConversão reversa (${fmt(rev)} mL/h): ${fmt(rev * c / k)} ${u}` : '');
+    const inc = num('b-inc'), max = num('b-max');
+    if (inc > 0 && max >= d) {
+      let rows = '';
+      for (let i = 0; i < 24 && d + i * inc <= max + 1e-10; i++) {
+        const x = d + i * inc, ml = x * k / c, mr = Number(ml.toFixed(dec));
+        rows += `<tr><td>${fmt(x)} ${u}</td><td>${fmt(ml)} mL/h</td><td><b>${fmt(mr)} mL/h</b></td></tr>`;
+      }
+      tit.innerHTML = rows ? `<table><thead><tr><th>Dose</th><th>Exato</th><th>Programar</th></tr></thead><tbody>${rows}</tbody></table>` : '';
+    } else tit.innerHTML = '';
+  }
+  $('#bic-calc-box').addEventListener('input', calcBIC);
+  $('#bic-calc-box').addEventListener('change', calcBIC);
+  calcBIC();
+
+  function drawBICList() {
+    const q = norm(curQ);
+    const list = BIC_DRUGS.filter(d => (curCat === 'todos' || d.cat === curCat) && (!q || norm(d.nome + ' ' + d.catLabel + ' ' + d.dil + ' ' + d.obs).includes(q)));
+    const grid = $('#bic-list');
+    grid.innerHTML = list.map(d => `<article class="dcard">
+      <div><span class="tag r">${esc(d.catLabel)}</span><span class="tag">${esc(d.conc)}</span></div>
+      <h3>${esc(d.nome)}</h3>
+      <div class="sub"><b>Apresentação:</b> ${esc(d.apres)}</div>
+      <div class="dil"><b>Diluição:</b> ${esc(d.dil)}</div>
+      <div><b>Faixa usual:</b> ${esc(d.faixa)}</div>
+      <div class="sub">${esc(d.obs)}</div>
+      <div class="foot"><button type="button" class="btn sec" data-load-bic="${d.id}">Calcular na BIC ↑</button></div>
+    </article>`).join('') || '<div class="empty">Nenhuma medicação encontrada.</div>';
+    grid.querySelectorAll('[data-load-bic]').forEach(btn => btn.onclick = () => {
+      const d = BIC_DRUGS.find(x => x.id === btn.dataset.loadBic);
+      if (!d) return;
+      $('#b-un').value = d.calc.un;
+      $('#b-dose').value = d.calc.dose;
+      $('#b-qtd').value = d.calc.qtd;
+      $('#b-vol').value = d.calc.vol;
+      $('#b-inc').value = d.calc.inc;
+      $('#b-max').value = d.calc.max;
+      calcBIC();
+      const rateNow = $('#b-out').textContent.match(/Programar na BIC: ([\d.,]+)/);
+      if (rateNow) { $('#b-rev').value = rateNow[1].replace('.', '').replace(',', '.'); calcBIC(); }
+      $('#bic-calc-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+  drawBICList();
+  $('#bic-q').addEventListener('input', e => { curQ = e.target.value; drawBICList(); });
+  body.querySelectorAll('[data-bcat]').forEach(b => b.onclick = () => {
+    curCat = b.dataset.bcat;
+    body.querySelectorAll('[data-bcat]').forEach(x => x.setAttribute('aria-pressed', x.dataset.bcat === curCat));
+    drawBICList();
+  });
+}
+
+function renderMedsAdulto(body) {
+  let q = '', papel = 'todos', peso = S.peso._adulto || 70;
+  const all = getBulario();
+  body.innerHTML = `<div class="peso"><label for="ad-peso"><b>Peso do paciente (adulto)</b></label><input id="ad-peso" type="number" inputmode="decimal" min="30" max="200" step="1" value="${peso}"> kg <span style="color:var(--mute);font-size:14px">Calcula automaticamente as doses por peso de ${all.length} medicamentos das 106 síndromes.</span></div>
+   <div class="bar"><input type="search" id="ad-q" placeholder="Buscar medicamento, indicação ou síndrome…" aria-label="Buscar no bulário"><div class="chips"><button class="chip" data-ap="todos" aria-pressed="true">Todos</button><button class="chip" data-ap="rotina" aria-pressed="false">Rotina</button><button class="chip" data-ap="resgate" aria-pressed="false">Resgate</button></div></div>
+   <div class="meta-row"><span id="ad-meta"></span></div>
+   <div class="dgrid" id="ad-list"></div>`;
+  function draw() {
+    const nq = norm(q);
+    const list = all.filter(item => {
+      if (papel !== 'todos' && !item.entries.some(e => (e.m.papel === 'resgate' ? 'resgate' : 'rotina') === papel)) return false;
+      if (!nq) return true;
+      return norm(item.n + ' ' + item.entries.map(e => e.temaNome + ' ' + e.m.ind + ' ' + e.m.dose + ' ' + e.m.prep).join(' ')).includes(nq);
+    });
+    $('#ad-meta').textContent = `Mostrando ${list.length} de ${all.length} medicamentos · peso de referência: ${fmt(peso)} kg`;
+    $('#ad-list').innerHTML = list.slice(0, 80).map(item => {
+      const first = item.entries[0].m;
+      const calc = doseCalc(first, peso);
+      return `<article class="dcard">
+        <h3>${esc(item.n)} <span class="pill ${first.papel === 'resgate' ? 'res' : 'rot'}">${first.papel === 'resgate' ? 'Resgate' : 'Rotina'}</span></h3>
+        <div class="sub"><b>Indicação:</b> ${esc(first.ind)}</div>
+        <div class="dil"><b>Dose:</b> ${esc(first.dose)} · <b>Via:</b> ${esc(first.via)} · <b>Freq.:</b> ${esc(first.freq)}</div>
+        <div class="sub"><b>Preparo:</b> ${esc(first.prep)}</div>
+        ${calc ? `<div>${calc}</div>` : ''}
+        <div class="foot"><b>Fichas:</b> ${item.entries.slice(0, 4).map(e => `<a href="#ficha-${e.temaId}">${esc(e.temaNome)}</a>`).join(' · ')}${item.entries.length > 4 ? ` <span style="color:var(--mute)">+${item.entries.length - 4}</span>` : ''}</div>
+      </article>`;
+    }).join('') + (list.length > 80 ? `<div class="empty">Refine a busca para ver os outros ${list.length - 80} medicamentos.</div>` : '') || '<div class="empty">Nenhum medicamento encontrado.</div>';
+  }
+  draw();
+  $('#ad-q').addEventListener('input', e => { q = e.target.value; draw(); });
+  $('#ad-peso').addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v > 0 && v <= 300) { peso = v; S.peso._adulto = v; save(); draw(); } });
+  body.querySelectorAll('[data-ap]').forEach(b => b.onclick = () => {
+    papel = b.dataset.ap;
+    body.querySelectorAll('[data-ap]').forEach(x => x.setAttribute('aria-pressed', x.dataset.ap === papel));
+    draw();
+  });
+}
+
+function renderMedsPed(body) {
+  const cats = [['todos','Todos'],['emerg','Emergência'],['analg','Analgésicos/Febre'],['atb','Antibióticos'],['resp','Corticoide/Asma'],['alerg','Antialérgicos'],['gi','Antieméticos/GI'],['para','Antiparasitários']];
+  let curCat = 'todos', curQ = '', peso = S.peso._ped || 15;
+  body.innerHTML = `<div class="peso"><label for="ped-peso"><b>Peso da criança</b></label><input id="ped-peso" type="number" inputmode="decimal" min="2" max="100" step="0.5" value="${peso}"> kg <span style="color:var(--mute);font-size:14px">Recalcula todas as doses abaixo (já aplicando os tetos máximos) + Holliday-Segar.</span></div>
+   <div class="hol-box" id="hol-box"></div>
+   <div class="bar"><input type="search" id="ped-q" placeholder="Buscar medicamento pediátrico (ex.: amoxicilina, dipirona, adrenalina…)" aria-label="Buscar medicamento pediátrico"><div class="chips">${cats.map(([k, l]) => `<button class="chip" data-pcat="${k}" aria-pressed="${k === 'todos'}">${l}</button>`).join('')}</div></div>
+   <div class="dgrid" id="ped-list"></div>`;
+  function drawPed() {
+    const h = hollidaySegar(peso);
+    $('#hol-box').innerHTML = h
+      ? `<h3>Hidratação de manutenção (Holliday-Segar) para ${fmt(peso)} kg</h3><div><b>Volume em 24 h:</b> ${fmt(h.vol24)} mL/dia · <b>Vazão contínua:</b> ${fmt(h.mlh)} mL/h · <b>Fracionado 6/6 h:</b> ${fmt(h.q6)} mL a cada 6 h. <span style="color:var(--mute);font-size:14px">Preferir solução isotônica com glicose + KCl conforme eletrólitos e protocolo pediátrico local.</span></div>`
+      : '';
+    const nq = norm(curQ);
+    const list = PED_DRUGS.filter(d => (curCat === 'todos' || d.cat === curCat) && (!nq || norm(d.nome + ' ' + d.catLabel + ' ' + d.apres + ' ' + d.regra + ' ' + d.obs).includes(nq)));
+    $('#ped-list').innerHTML = list.map(d => `<article class="dcard">
+      <div><span class="tag r">${esc(d.catLabel)}</span></div>
+      <h3>${esc(d.nome)}</h3>
+      <div class="sub"><b>Apresentação:</b> ${esc(d.apres)}</div>
+      <div class="dose-live">Para ${fmt(peso)} kg: ${esc(d.calc(peso))}</div>
+      <div class="sub"><b>Regra:</b> ${esc(d.regra)}</div>
+      <div class="warn-note">${esc(d.obs)}</div>
+    </article>`).join('') || '<div class="empty">Nenhum medicamento encontrado.</div>';
+  }
+  drawPed();
+  $('#ped-peso').addEventListener('input', e => { const v = parseFloat(String(e.target.value).replace(',', '.')); if (v >= 1 && v <= 150) { peso = v; S.peso._ped = v; save(); drawPed(); } });
+  $('#ped-q').addEventListener('input', e => { curQ = e.target.value; drawPed(); });
+  body.querySelectorAll('[data-pcat]').forEach(b => b.onclick = () => {
+    curCat = b.dataset.pcat;
+    body.querySelectorAll('[data-pcat]').forEach(x => x.setAttribute('aria-pressed', x.dataset.pcat === curCat));
+    drawPed();
+  });
+}
+
+function renderMedsEscores(body) {
+  body.innerHTML = `<p style="color:var(--mute);margin-top:0">Escores e fórmulas auxiliares para conferência rápida em adultos (baseados na USP 18ª ed.). Não substituem avaliação clínica.</p>
+   <div class="score-grid">
+     <section class="scard"><h3>Glasgow e GCS-P</h3>
+       <label>Abertura ocular<select id="sc-e"><option value="">Selecione</option><option value="4">4 · Espontânea</option><option value="3">3 · Ao som</option><option value="2">2 · À pressão</option><option value="1">1 · Ausente</option></select></label>
+       <label>Resposta verbal<select id="sc-v"><option value="">Selecione</option><option value="5">5 · Orientada</option><option value="4">4 · Confusa</option><option value="3">3 · Palavras</option><option value="2">2 · Sons</option><option value="1">1 · Ausente</option></select></label>
+       <label>Resposta motora<select id="sc-m"><option value="">Selecione</option><option value="6">6 · Obedece comandos</option><option value="5">5 · Localiza</option><option value="4">4 · Flexão normal</option><option value="3">3 · Flexão anormal</option><option value="2">2 · Extensão</option><option value="1">1 · Ausente</option></select></label>
+       <label>Pupilas não reativas (opcional)<select id="sc-pup"><option value="">Não informar</option><option value="0">0 · Ambas reativas</option><option value="1">1 · Uma não reativa</option><option value="2">2 · Duas não reativas</option></select></label>
+       <div class="sout" id="out-glas">Selecione os 3 componentes.</div>
+       <div class="sref">USP cap. 10. Não atribuir 1 a componente não testável (registrar NT).</div>
+     </section>
+
+     <section class="scard"><h3>qSOFA</h3>
+       <label class="chk"><input type="checkbox" data-sg="qsofa" value="1">FR ≥ 22 irpm</label>
+       <label class="chk"><input type="checkbox" data-sg="qsofa" value="1">PAS ≤ 100 mmHg</label>
+       <label class="chk"><input type="checkbox" data-sg="qsofa" value="1">Alteração do nível de consciência</label>
+       <div class="sout" id="out-qsofa">0/3 — não exclui sepse</div>
+       <div class="sref">USP cap. 9. Não usar isoladamente para rastrear ou excluir sepse.</div>
+     </section>
+
+     <section class="scard"><h3>CURB-65 (Pneumonia)</h3>
+       <label class="chk"><input type="checkbox" data-sg="curb" value="1">Confusão mental</label>
+       <label class="chk"><input type="checkbox" data-sg="curb" value="1">Ureia &gt; 43 mg/dL (não BUN)</label>
+       <label class="chk"><input type="checkbox" data-sg="curb" value="1">FR ≥ 30 irpm</label>
+       <label class="chk"><input type="checkbox" data-sg="curb" value="1">PAS &lt; 90 ou PAD ≤ 60 mmHg</label>
+       <label class="chk"><input type="checkbox" data-sg="curb" value="1">Idade ≥ 65 anos</label>
+       <div class="sout" id="out-curb">0/5 — baixo risco (integrar julgamento clínico)</div>
+       <div class="sref">USP cap. 43. 0–1: ambulatorial (se sem hipoxemia/risco social); 2: internação; ≥ 3: grave/UTI.</div>
+     </section>
+
+     <section class="scard"><h3>Wells para TEP (2 níveis)</h3>
+       <label class="chk"><input type="checkbox" data-sg="wells" value="3">Sinais clínicos de TVP (+3)</label>
+       <label class="chk"><input type="checkbox" data-sg="wells" value="3">TEP mais provável que alternativa (+3)</label>
+       <label class="chk"><input type="checkbox" data-sg="wells" value="1.5">FC &gt; 100 bpm (+1,5)</label>
+       <label class="chk"><input type="checkbox" data-sg="wells" value="1.5">Imobilização ≥ 3 d ou cirurgia &lt; 4 sem (+1,5)</label>
+       <label class="chk"><input type="checkbox" data-sg="wells" value="1.5">TVP/TEP prévio (+1,5)</label>
+       <label class="chk"><input type="checkbox" data-sg="wells" value="1">Hemoptise (+1)</label>
+       <label class="chk"><input type="checkbox" data-sg="wells" value="1">Neoplasia ativa (+1)</label>
+       <div class="sout" id="out-wells">0 pontos — TEP improvável (≤ 4)</div>
+       <div class="sref">USP cap. 45. &gt; 4 pontos = TEP provável (angio-TC; anticoagular cedo se alta probabilidade).</div>
+     </section>
+
+     <section class="scard"><h3>PERC (Exclusão de TEP em risco muito baixo)</h3>
+       <label>Probabilidade pré-teste muito baixa (&lt; 15%)?<select id="sc-perc0"><option value="0">Não / indeterminada</option><option value="1">Sim</option></select></label>
+       <label class="chk"><input type="checkbox" data-sg="perc" value="1">Idade ≥ 50 anos</label>
+       <label class="chk"><input type="checkbox" data-sg="perc" value="1">FC ≥ 100 bpm</label>
+       <label class="chk"><input type="checkbox" data-sg="perc" value="1">SpO₂ ar ambiente &lt; 95%</label>
+       <label class="chk"><input type="checkbox" data-sg="perc" value="1">Edema unilateral de membro inferior</label>
+       <label class="chk"><input type="checkbox" data-sg="perc" value="1">Hemoptise</label>
+       <label class="chk"><input type="checkbox" data-sg="perc" value="1">Cirurgia ou trauma nas últimas 4 semanas</label>
+       <label class="chk"><input type="checkbox" data-sg="perc" value="1">TEP/TVP prévio</label>
+       <label class="chk"><input type="checkbox" data-sg="perc" value="1">Uso de estrogênio</label>
+       <div class="sout" id="out-perc">PERC só se aplica se probabilidade pré-teste muito baixa.</div>
+       <div class="sref">USP cap. 45. Todos os 8 critérios ausentes = PERC negativo.</div>
+     </section>
+
+     <section class="scard"><h3>HEART (Dor torácica)</h3>
+       <label>História<select id="sc-h0"><option value="">Selecione</option><option value="0">0 · Pouco suspeita</option><option value="1">1 · Moderadamente suspeita</option><option value="2">2 · Muito suspeita</option></select></label>
+       <label>ECG<select id="sc-h1"><option value="">Selecione</option><option value="0">0 · Normal</option><option value="1">1 · Alteração inespecífica</option><option value="2">2 · Desvio significativo de ST</option></select></label>
+       <label>Idade<select id="sc-h2"><option value="">Selecione</option><option value="0">0 · &lt; 45 anos</option><option value="1">1 · 45–64 anos</option><option value="2">2 · ≥ 65 anos</option></select></label>
+       <label>Fatores de risco<select id="sc-h3"><option value="">Selecione</option><option value="0">0 · Nenhum</option><option value="1">1 · 1–2 fatores</option><option value="2">2 · ≥ 3 ou aterosclerose</option></select></label>
+       <label>Troponina<select id="sc-h4"><option value="">Selecione</option><option value="0">0 · ≤ limite</option><option value="1">1 · 1–3× limite</option><option value="2">2 · &gt; 3× limite</option></select></label>
+       <div class="sout" id="out-heart">Selecione os 5 componentes.</div>
+       <div class="sref">USP cap. 19. 0–3: baixo risco (integrar troponina seriada); 4–6: intermediário; 7–10: alto risco.</div>
+     </section>
+
+     <section class="scard"><h3>SOFA clássico (Sepsis-3)</h3>
+       <label>PaO₂/FiO₂<select id="sc-s0"><option value="">Selecione</option><option value="0">0 · ≥ 400</option><option value="1">1 · 300–399</option><option value="2">2 · &lt; 300</option><option value="3">3 · &lt; 200 c/ suporte</option><option value="4">4 · &lt; 100 c/ suporte</option></select></label>
+       <label>Plaquetas (/µL)<select id="sc-s1"><option value="">Selecione</option><option value="0">0 · ≥ 150.000</option><option value="1">1 · 100–149k</option><option value="2">2 · 50–99k</option><option value="3">3 · 20–49k</option><option value="4">4 · &lt; 20.000</option></select></label>
+       <label>Bilirrubina (mg/dL)<select id="sc-s2"><option value="">Selecione</option><option value="0">0 · &lt; 1,2</option><option value="1">1 · 1,2–1,9</option><option value="2">2 · 2,0–5,9</option><option value="3">3 · 6,0–11,9</option><option value="4">4 · ≥ 12</option></select></label>
+       <label>Cardiovascular<select id="sc-s3"><option value="">Selecione</option><option value="0">0 · PAM ≥ 70</option><option value="1">1 · PAM &lt; 70</option><option value="2">2 · Dopa ≤ 5 ou dobuta</option><option value="3">3 · Nora/Adren ≤ 0,1 ou Dopa &gt; 5</option><option value="4">4 · Nora/Adren &gt; 0,1 ou Dopa &gt; 15</option></select></label>
+       <label>Glasgow<select id="sc-s4"><option value="">Selecione</option><option value="0">0 · 15</option><option value="1">1 · 13–14</option><option value="2">2 · 10–12</option><option value="3">3 · 6–9</option><option value="4">4 · &lt; 6</option></select></label>
+       <label>Renal (Cr ou diurese)<select id="sc-s5"><option value="">Selecione</option><option value="0">0 · Cr &lt; 1,2</option><option value="1">1 · Cr 1,2–1,9</option><option value="2">2 · Cr 2,0–3,4</option><option value="3">3 · Cr 3,5–4,9 ou &lt; 500 mL/d</option><option value="4">4 · Cr ≥ 5 ou &lt; 200 mL/d</option></select></label>
+       <div class="sout" id="out-sofa">Selecione os 6 sistemas.</div>
+       <div class="sref">USP cap. 9. Infecção + aumento agudo ≥ 2 pontos no SOFA define sepse.</div>
+     </section>
+
+     <section class="scard"><h3>Água livre e Sódio (Adrogué–Madias)</h3>
+       <label>Peso (kg)<input id="sc-nw" type="number" step="any" value="70"></label>
+       <label>Fator de água corporal (ACT)<select id="sc-nc"><option value="0.6">Homem adulto (0,60)</option><option value="0.5">Mulher adulta / Homem idoso (0,50)</option><option value="0.45">Mulher idosa (0,45)</option></select></label>
+       <label>Na sérico atual (mEq/L)<input id="sc-na" type="number" step="any" placeholder="Ex.: 158"></label>
+       <label>Na da solução (mEq/L)<input id="sc-ns" type="number" step="any" value="0" placeholder="SG 5%=0 · NaCl 0,45%=77 · SF=154 · NaCl 3%=513"></label>
+       <label>K da solução (mEq/L)<input id="sc-ks" type="number" step="any" value="0"></label>
+       <div class="sout" id="out-na">Informe o Na sérico atual.</div>
+       <div class="sref">USP cap. 82. Variação por 1 L = (Na+K solução − Na sérico)/(ACT+1). Controle seriado obrigatório (limite ≤ 8–10 mEq/L em 24 h).</div>
+     </section>
+
+     <section class="scard"><h3>Child-Pugh (Cirrose)</h3>
+       <label>Bilirrubina (mg/dL)<select id="sc-c0"><option value="">Selecione</option><option value="1">1 · &lt; 2</option><option value="2">2 · 2–3</option><option value="3">3 · &gt; 3</option></select></label>
+       <label>Albumina (g/dL)<select id="sc-c1"><option value="">Selecione</option><option value="1">1 · &gt; 3,5</option><option value="2">2 · 2,8–3,5</option><option value="3">3 · &lt; 2,8</option></select></label>
+       <label>INR<select id="sc-c2"><option value="">Selecione</option><option value="1">1 · &lt; 1,7</option><option value="2">2 · 1,7–2,3</option><option value="3">3 · &gt; 2,3</option></select></label>
+       <label>Ascite<select id="sc-c3"><option value="">Selecione</option><option value="1">1 · Ausente</option><option value="2">2 · Leve/controlada</option><option value="3">3 · Moderada/grave</option></select></label>
+       <label>Encefalopatia<select id="sc-c4"><option value="">Selecione</option><option value="1">1 · Ausente</option><option value="2">2 · Grau I–II</option><option value="3">3 · Grau III–IV</option></select></label>
+       <div class="sout" id="out-child">Selecione os 5 componentes.</div>
+       <div class="sref">5–6: Classe A · 7–9: Classe B · 10–15: Classe C.</div>
+     </section>
+   </div>`;
+
+  const n = id => { const el = $('#' + id); if (!el) return NaN; const v = el.value.trim().replace(',', '.'); return v === '' ? NaN : Number(v); };
+  const sg = g => [...body.querySelectorAll('[data-sg="' + g + '"]:checked')].reduce((a, x) => a + Number(x.value), 0);
+  const allOk = arr => arr.every(Number.isFinite);
+  function updScores() {
+    const g = [n('sc-e'), n('sc-v'), n('sc-m')];
+    if (allOk(g)) {
+      const tot = g[0] + g[1] + g[2], pup = n('sc-pup');
+      $('#out-glas').textContent = `E${g[0]} V${g[1]} M${g[2]} = ${tot}/15` + (Number.isFinite(pup) ? ` · GCS-P: ${tot - pup}` : '');
+    }
+    const q = sg('qsofa');
+    $('#out-qsofa').textContent = `${q}/3 — ${q >= 2 ? 'risco aumentado de desfecho desfavorável' : 'não exclui sepse'}`;
+    const cb = sg('curb');
+    $('#out-curb').textContent = `${cb}/5 — ${cb <= 1 ? 'baixo risco' : cb === 2 ? 'considerar internação' : 'alto risco / avaliar UTI'}`;
+    const wl = sg('wells');
+    $('#out-wells').textContent = `${fmt(wl)} pontos — ${wl > 4 ? 'TEP provável (> 4)' : 'TEP improvável (≤ 4)'}`;
+    const pr = sg('perc');
+    $('#out-perc').textContent = n('sc-perc0') === 1
+      ? `${pr}/8 positivos — ${pr === 0 ? 'PERC negativo (dispensa D-dímero se risco muito baixo)' : 'PERC positivo (não exclui TEP)'}`
+      : 'PERC só se aplica se probabilidade pré-teste muito baixa.';
+    const hr = [n('sc-h0'), n('sc-h1'), n('sc-h2'), n('sc-h3'), n('sc-h4')];
+    if (allOk(hr)) {
+      const t = hr.reduce((a, b) => a + b, 0);
+      $('#out-heart').textContent = `${t}/10 — ${t <= 3 ? 'baixo risco (0–3)' : t <= 6 ? 'risco intermediário (4–6)' : 'alto risco (7–10)'}`;
+    }
+    const sf = [n('sc-s0'), n('sc-s1'), n('sc-s2'), n('sc-s3'), n('sc-s4'), n('sc-s5')];
+    if (allOk(sf)) $('#out-sofa').textContent = `SOFA = ${sf.reduce((a, b) => a + b, 0)}/24`;
+    const nw = n('sc-nw'), nc = n('sc-nc'), na = n('sc-na'), ns = n('sc-ns'), ks = n('sc-ks');
+    if (allOk([nw, nc, na, ns, ks]) && nw > 0 && na > 0) {
+      const act = nw * nc, def = act * (na / 140 - 1), d1l = (ns + ks - na) / (act + 1);
+      $('#out-na').textContent = `ACT: ${fmt(act)} L\nDéficit de água (alvo 140): ${def > 0 ? fmt(def) + ' L' : '0 L (sem hipernatremia)'}\nVariação estimada por 1 L da solução: ${d1l >= 0 ? '+' : ''}${fmt(d1l)} mEq/L`;
+    }
+    const ch = [n('sc-c0'), n('sc-c1'), n('sc-c2'), n('sc-c3'), n('sc-c4')];
+    if (allOk(ch)) {
+      const t = ch.reduce((a, b) => a + b, 0);
+      $('#out-child').textContent = `${t} pontos — Classe ${t <= 6 ? 'A' : t <= 9 ? 'B' : 'C'}`;
+    }
+  }
+  body.addEventListener('input', updScores);
+  body.addEventListener('change', updScores);
+  updScores();
+}
+
 /* ---------------- roteamento ---------------- */
 function route() {
   stopListening();
   const h = (location.hash || '#treino').slice(1);
   let v = 'treino';
   if (h.startsWith('caso-')) v = 'treino';
-  else if (['treino', 'fluxos', 'prescricoes', 'areas'].includes(h)) v = h;
+  else if (['treino', 'fluxos', 'prescricoes', 'meds', 'areas'].includes(h)) v = h;
   else if (h.startsWith('fluxo-')) v = 'fluxos';
   else if (h.startsWith('ficha-')) v = 'prescricoes';
+  else if (h.startsWith('meds-')) v = 'meds';
   else if (h.startsWith('areas-')) v = 'areas';
   document.querySelectorAll('.nav a').forEach(a => a.setAttribute('aria-current', a.dataset.v === v ? 'page' : 'false'));
   if (h.startsWith('caso-') && CM[h.slice(5)]) return renderCaso(h.slice(5));
   if (v === 'fluxos') return renderArea('fluxos', h.startsWith('fluxo-') ? h.slice(6) : null);
   if (v === 'prescricoes') return renderArea('prescricoes', h.startsWith('ficha-') ? h.slice(6) : null);
+  if (v === 'meds') return renderMeds(h.startsWith('meds-') ? h.slice(5) : null);
   if (v === 'areas') return renderAreas(h.startsWith('areas-') ? h.slice(6) : null);
   renderTreino();
 }
