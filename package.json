@@ -1,0 +1,9 @@
+{
+  "name": "medico-blindado",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Médico Blindado — Guia de Ouro: simulador clínico de emergência, prescrições, calculadoras e Atenção Primária (UBS).",
+  "engines": {
+    "node": ">=18"
+  }
+}
